@@ -1,4 +1,4 @@
-/** Pure helpers for the in-browser import sheet (no React): parsing pasted cells and turning the grid into a CSV file. */
+/** Helpers for the in-browser import sheet (no React): parsing pasted cells, CSV files and downloads. */
 
 export type Grid = string[][];
 
@@ -49,6 +49,20 @@ export function dropHeaderLine(rows: string[][], labels: string[]): string[][] {
 // Note: no "formula guard" here. This CSV is read by the server (never opened in Excel), and a leading apostrophe
 // would end up inside names and phone numbers such as +91….
 const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
+
+/** For files a person opens in Excel: "=cmd…" cells are prefixed so a typed value can never run as a formula. */
+export const csvCell = (v: string) => q(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+
+export function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
 
 /**
  * The grid as CSV text: line 1 = the column labels, then ONE line per grid row — blank rows included, so that

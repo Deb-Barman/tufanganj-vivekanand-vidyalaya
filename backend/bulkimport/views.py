@@ -3,6 +3,7 @@ Super-Admin-only API for bulk import from Excel / CSV.
 
   GET  /api/imports/                       what can be imported (columns, help, notes)
   GET  /api/imports/<key>/sample/?type=csv|xlsx   a ready-made sample file in the right format
+  GET  /api/imports/<key>/suggest/         existing classes, subjects, usernames… for type-ahead in the sheet
   POST /api/imports/<key>/preview/         upload a file -> row-by-row check, NOTHING is saved
   POST /api/imports/<key>/commit/          upload the same file + the row numbers to save (in small batches)
 
@@ -25,6 +26,7 @@ from accounts.permissions import IsSuperAdmin
 
 from .importers import IMPORTERS, column_lookup
 from .parsing import MAX_BYTES, MAX_ROWS, UploadError, norm, read_table
+from .suggestions import suggestions_for
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +94,14 @@ class CatalogView(APIView):
 
     def get(self, request):
         return Response({"max_rows": MAX_ROWS, "max_mb": MAX_BYTES // (1024 * 1024), "imports": [_catalog_entry(cls(request.user)) for cls in IMPORTERS.values()]})
+
+
+class SuggestView(APIView):
+    permission_classes = [IsSuperAdmin]
+
+    def get(self, request, key):
+        imp = _importer(request, key)
+        return _no_store(Response(suggestions_for(imp.key, imp.columns)))
 
 
 class SampleView(APIView):
