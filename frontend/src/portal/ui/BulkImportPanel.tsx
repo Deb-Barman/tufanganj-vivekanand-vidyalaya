@@ -7,27 +7,13 @@ import { Skeleton } from "./Skeletons";
 import { errText } from "./kitHelpers";
 import { SheetEditor } from "./SheetEditor";
 import type { SheetProblems } from "./SheetEditor";
-import { blankGrid, gridToCsv, isBlankRow, rowToIndex, trimGrid } from "./sheetHelpers";
+import { blankGrid, csvCell, gridToCsv, isBlankRow, rowToIndex, saveBlob, trimGrid } from "./sheetHelpers";
 import type { Grid } from "./sheetHelpers";
 import "./bulk-import.css";
 
 /* The catalog never changes while the app is open, so it is fetched once and shared. */
 let catalogPromise: Promise<ImportCatalog> | null = null;
 const loadCatalog = () => (catalogPromise ??= api.get<ImportCatalog>("/imports/").catch((e) => ((catalogPromise = null), Promise.reject(e))));
-
-function saveBlob(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-
-/** A spreadsheet opens "=cmd…" cells as formulas: prefix them so a name can never run as one. */
-const csvCell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
 
 /* The typed sheet is kept for this browser tab only (sessionStorage), so a refresh or a dropped connection does not lose it. */
 const draftKey = (kind: string) => `tvv-import-sheet:${kind}`;
@@ -242,7 +228,7 @@ export default function BulkImportPanel({ kind, onDone, onBusyChange }: BulkImpo
 
         {mode === "sheet" && (
           <>
-            <SheetEditor columns={spec.columns} example={spec.example[0]} grid={grid} setGrid={setGrid} problems={problems} setProblems={setProblems} maxRows={catalog?.max_rows ?? 1000} disabled={phase === "checking"} onCheck={() => void checkSheet()} />
+            <SheetEditor kind={kind} columns={spec.columns} example={spec.example[0]} grid={grid} setGrid={setGrid} problems={problems} setProblems={setProblems} maxRows={catalog?.max_rows ?? 1000} disabled={phase === "checking"} onCheck={() => void checkSheet()} />
             <details className="bi-cols">
               <summary>What goes in each column?</summary>
               <div className="bi-scroll">
