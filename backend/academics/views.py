@@ -1,4 +1,7 @@
+import uuid
+
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import generics, serializers as drf_serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -504,7 +507,7 @@ class HomeworkListCreateView(generics.ListCreateAPIView):
         ctx = super().get_serializer_context()
         user = self.request.user
         if user.is_authenticated and user.is_student:
-            ctx["done_ids"] = set(HomeworkCompletion.objects.filter(student__user=user).values_list("homework_id", flat=True))
+            ctx["mine"] = {c.homework_id: c for c in HomeworkCompletion.objects.filter(student__user=user)}
         return ctx
 
     def create(self, request, *args, **kwargs):
@@ -556,10 +559,13 @@ class HomeworkDoneView(APIView):
         if phase == "upcoming":
             raise ValidationError({"detail": f"This homework opens on {hw.opens_on:%d %b %Y}."})
         if done:
-            HomeworkCompletion.objects.get_or_create(homework=hw, student=profile)
+            row, _ = HomeworkCompletion.objects.get_or_create(homework=hw, student=profile)
         else:
+            if HomeworkCompletion.objects.filter(homework=hw, student=profile, approved_at__isnull=False).exists():
+                raise ValidationError({"detail": "Your teacher has already approved this homework (100 %). It is final."})
             HomeworkCompletion.objects.filter(homework=hw, student=profile).delete()
-        return Response({"id": str(hw.id), "done": done})
+            row = None
+        return Response({"id": str(hw.id), "done": done, "status": row.status if row else "none", "progress": row.progress if row else 0})
 
 
 class HomeworkCompletionsView(APIView):
@@ -577,19 +583,7 @@ class HomeworkCompletionsView(APIView):
         hw = qs.filter(pk=pk).first()
         if hw is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        done = {c.student_id: c.completed_at for c in hw.completions.all()}
-        students = StudentProfile.objects.filter(school_class=hw.school_class).select_related("user")
-        rows = [
-            {
-                "student": str(sp.user_id),
-                "full_name": sp.user.full_name,
-                "roll_number": sp.roll_number,
-                "done": sp.user_id in done,
-                "completed_at": done.get(sp.user_id),
-            }
-            for sp in students
-        ]
-        return Response({"homework": str(hw.id), "title": hw.title, "class_name": hw.school_class.name, "students": rows})
+        return Response({"homework": str(hw.id), "title": hw.title, "class_name": hw.school_class.name, "students": _review_rows(hw)})
 
 
 # --- Projects ---------------------------------------------------------------
@@ -624,7 +618,7 @@ class ProjectListCreateView(generics.ListCreateAPIView):
         ctx = super().get_serializer_context()
         user = self.request.user
         if user.is_authenticated and user.is_student:
-            ctx["done_ids"] = set(ProjectCompletion.objects.filter(student__user=user).values_list("project_id", flat=True))
+            ctx["mine"] = {c.project_id: c for c in ProjectCompletion.objects.filter(student__user=user)}
         return ctx
 
     def create(self, request, *args, **kwargs):
@@ -655,7 +649,7 @@ class ProjectDetailView(generics.RetrieveUpdateDestroyAPIView):
         ctx = super().get_serializer_context()
         user = self.request.user
         if user.is_authenticated and user.is_student:
-            ctx["done_ids"] = set(ProjectCompletion.objects.filter(student__user=user).values_list("project_id", flat=True))
+            ctx["mine"] = {c.project_id: c for c in ProjectCompletion.objects.filter(student__user=user)}
         return ctx
 
     def check_permissions(self, request):
@@ -683,10 +677,13 @@ class ProjectDoneView(APIView):
         if phase == "upcoming":
             raise ValidationError({"detail": f"This project starts on {pr.start_date:%d %b %Y}."})
         if done:
-            ProjectCompletion.objects.get_or_create(project=pr, student=profile)
+            row, _ = ProjectCompletion.objects.get_or_create(project=pr, student=profile)
         else:
+            if ProjectCompletion.objects.filter(project=pr, student=profile, approved_at__isnull=False).exists():
+                raise ValidationError({"detail": "Your teacher has already approved this project (100 %). It is final."})
             ProjectCompletion.objects.filter(project=pr, student=profile).delete()
-        return Response({"id": str(pr.id), "done": done})
+            row = None
+        return Response({"id": str(pr.id), "done": done, "status": row.status if row else "none", "progress": row.progress if row else 0})
 
 
 class ProjectCompletionsView(APIView):
@@ -704,19 +701,96 @@ class ProjectCompletionsView(APIView):
         pr = qs.filter(pk=pk).first()
         if pr is None:
             return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
-        done = {c.student_id: c.completed_at for c in pr.completions.all()}
-        students = StudentProfile.objects.filter(school_class=pr.school_class).select_related("user")
-        rows = [
-            {
-                "student": str(sp.user_id),
-                "full_name": sp.user.full_name,
-                "roll_number": sp.roll_number,
-                "done": sp.user_id in done,
-                "completed_at": done.get(sp.user_id),
-            }
-            for sp in students
-        ]
-        return Response({"project": str(pr.id), "title": pr.title, "class_name": pr.school_class.name, "students": rows})
+        return Response({"project": str(pr.id), "title": pr.title, "class_name": pr.school_class.name, "students": _review_rows(pr)})
+
+
+def _review_rows(work):
+    """Every student of the work's class with the 50 % / 100 % state of their tick (for the teacher's checking list)."""
+    done = {c.student_id: c for c in work.completions.select_related("approved_by")}
+    students = StudentProfile.objects.filter(school_class=work.school_class).select_related("user")
+    rows = []
+    for sp in students:
+        c = done.get(sp.user_id)
+        rows.append({
+            "student": str(sp.user_id),
+            "full_name": sp.user.full_name,
+            "roll_number": sp.roll_number,
+            "done": c is not None,
+            "completed_at": c.completed_at if c else None,
+            "status": c.status if c else "none",
+            "progress": c.progress if c else 0,
+            "approved_at": c.approved_at if c else None,
+            "approved_by_name": c.approved_by.full_name if c and c.approved_by else "",
+        })
+    return rows
+
+
+REVIEW_ACTIONS = ("approve", "unapprove", "send_back")
+
+
+class WorkReviewView(APIView):
+    """
+    POST {action, students: [id, …]} — the teacher checks the work really was handed in at school.
+
+    approve    -> 100 %  (also works for a student who handed it in but forgot to tick)
+    unapprove  -> back to 50 % (the student's tick stays)
+    send_back  -> removes the student's tick (0 %), so they have to tick again
+
+    Super Admin: any item. Teacher: only items they set (same rule as editing them).
+    """
+
+    permission_classes = [IsSuperAdminOrTeacher]
+    model = None
+    completion = None
+    fk = ""
+
+    def post(self, request, pk):
+        qs = self.model.objects.select_related("school_class")
+        if request.user.is_teacher:
+            qs = qs.filter(created_by=request.user)
+        work = qs.filter(pk=pk).first()
+        if work is None:
+            return Response({"detail": "Not found."}, status=status.HTTP_404_NOT_FOUND)
+        action = request.data.get("action")
+        if action not in REVIEW_ACTIONS:
+            raise ValidationError({"action": "Use approve, unapprove or send_back."})
+        raw = request.data.get("students")
+        if not isinstance(raw, list) or not raw or len(raw) > 500:
+            raise ValidationError({"students": "Choose at least one student."})
+        try:
+            ids = {uuid.UUID(str(x)) for x in raw}
+        except ValueError:
+            raise ValidationError({"students": "Unknown student."})
+        pupils = list(StudentProfile.objects.filter(school_class=work.school_class, user_id__in=ids))
+        if len(pupils) != len(ids):
+            raise ValidationError({"students": "Only students of this class can be checked."})
+        changed = 0
+        with transaction.atomic():
+            for sp in pupils:
+                row = self.completion.objects.filter(**{self.fk: work, "student": sp}).first()
+                if action == "approve":
+                    if row is None:
+                        row = self.completion.objects.create(**{self.fk: work, "student": sp})
+                    if row.approved_at is None:
+                        row.approved_at, row.approved_by = timezone.now(), request.user
+                        row.save(update_fields=["approved_at", "approved_by"])
+                        changed += 1
+                elif row is not None and action == "unapprove" and row.approved_at is not None:
+                    row.approved_at = row.approved_by = None
+                    row.save(update_fields=["approved_at", "approved_by"])
+                    changed += 1
+                elif row is not None and action == "send_back":
+                    row.delete()
+                    changed += 1
+        return Response({"changed": changed, "students": _review_rows(work)})
+
+
+class HomeworkReviewView(WorkReviewView):
+    model, completion, fk = Homework, HomeworkCompletion, "homework"
+
+
+class ProjectReviewView(WorkReviewView):
+    model, completion, fk = Project, ProjectCompletion, "project"
 
 
 # --- Exams -----------------------------------------------------------------

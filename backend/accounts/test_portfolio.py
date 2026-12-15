@@ -74,8 +74,9 @@ class PortfolioTests(APITestCase):
         for i, st in enumerate(["PRESENT", "PRESENT", "ABSENT", "PRESENT", "PRESENT", "PRESENT"]):
             Attendance.objects.create(student=self.sp, date=today - timedelta(days=6 - i), status=st)
         hw = [Homework.objects.create(school_class=self.c6, subject=self.eng6, title=f"HW{i}", due_date=today - timedelta(days=2 + i)) for i in range(4)]
-        HomeworkCompletion.objects.create(homework=hw[0], student=self.sp)
-        HomeworkCompletion.objects.create(homework=hw[1], student=self.sp)
+        HomeworkCompletion.objects.create(homework=hw[0], student=self.sp, approved_at=timezone.now())
+        HomeworkCompletion.objects.create(homework=hw[1], student=self.sp, approved_at=timezone.now())
+        HomeworkCompletion.objects.create(homework=hw[2], student=self.sp)  # ticked but not approved: does not count
         self.me({"visibility": {"attendance": True}})
         a = self.public().json()["attendance"]
         self.assertEqual((a["present"], a["absent"], a["total"], a["percent"]), (5, 1, 6, 83))

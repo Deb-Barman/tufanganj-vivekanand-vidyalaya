@@ -51,7 +51,7 @@ class HomeworkAdmin(admin.ModelAdmin):
 
 @admin.register(HomeworkCompletion)
 class HomeworkCompletionAdmin(admin.ModelAdmin):
-    list_display = ("homework", "student", "completed_at")
+    list_display = ("homework", "student", "completed_at", "approved_at")
     list_filter = ("homework__school_class",)
     raw_id_fields = ("homework", "student")  # avoids loading every student into a dropdown
 
@@ -76,6 +76,6 @@ class ProjectAdmin(admin.ModelAdmin):
 
 @admin.register(ProjectCompletion)
 class ProjectCompletionAdmin(admin.ModelAdmin):
-    list_display = ("project", "student", "completed_at")
+    list_display = ("project", "student", "completed_at", "approved_at")
     list_filter = ("project__school_class",)
     raw_id_fields = ("project", "student")

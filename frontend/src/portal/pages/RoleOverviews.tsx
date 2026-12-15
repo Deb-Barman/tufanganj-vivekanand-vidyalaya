@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/AuthContext";
-import type { AcademicSession, Attendance, Exam, Homework, Notice, Result, SchoolClass, Subject, TimetableEntry } from "../../types/api";
+import type { AcademicSession, Attendance, Exam, Homework, Notice, Result, SchoolClass, Subject, TimetableEntry, WorkStatus } from "../../types/api";
 import { EmptyState, Icon, Ring, Skeleton, StatCard, fmtTime, firstName, greeting, listAll, todayISO, todayLong, useUI } from "../ui/kitExports";
 import { useLoad } from "../ui/useLoad";
 import { MemberOverviewSkeleton } from "../ui/Skeletons";
 import { dashPath } from "../ui/nav";
+import { ProgressTick } from "../ui/workProgress";
+import { nextTick, stateOf } from "../ui/workState";
 
 const weekdayIndex = () => (new Date().getDay() === 0 ? -1 : new Date().getDay() - 1); // Sunday: no classes
 const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -192,12 +194,14 @@ export function StudentOverview({ name }: { name: string }) {
   const exams = examsQ.data;
   const notices = noticesQ.data;
   // optimistic tick-off keeps its own copy so a toggled checkbox is not overwritten by a reload
-  const [hwLocal, setHwLocal] = useState<Record<string, boolean>>({});
+  const [hwLocal, setHwLocal] = useState<Record<string, WorkStatus>>({});
 
-  async function tick(h: Homework) {
-    const done = !(hwLocal[h.id] ?? h.done);
-    setHwLocal((p) => ({ ...p, [h.id]: done }));
-    try { await api.post(`/academics/homework/${h.id}/done/`, { done }); } catch { setHwLocal((p) => ({ ...p, [h.id]: !done })); toast("error", "Could not update."); }
+  async function tick(h: Homework & { status: WorkStatus | null }) {
+    const next = nextTick({ status: stateOf(h), phase: h.phase, can_tick: h.can_tick }, "homework", h.due_date);
+    if ("say" in next) { toast("info", next.say); return; }
+    const before = stateOf(h);
+    setHwLocal((p) => ({ ...p, [h.id]: next.to }));
+    try { await api.post(`/academics/homework/${h.id}/done/`, { done: next.to !== "none" }); } catch { setHwLocal((p) => ({ ...p, [h.id]: before })); toast("error", "Could not update."); }
   }
 
   const present = att?.filter((a) => a.status === "PRESENT").length ?? 0;
@@ -213,8 +217,8 @@ export function StudentOverview({ name }: { name: string }) {
   const attLabel = `${attDecimals ? attPct.toFixed(1) : Math.round(attPct)}%`;
   const attNote = att ? (sessionDays ? `${present} of ${sessionDays} days${held ? ` · ${heldPct}% of the ${held} held so far` : ""}` : `${present} of ${held} days`) : "";
   const today = (tt ?? []).filter((r) => r.weekday === weekdayIndex()).sort((a, b) => a.period - b.period);
-  const hwList = (hw ?? []).map((h) => ({ ...h, done: hwLocal[h.id] ?? h.done }));
-  const pending = hwList.filter((h) => !h.done);
+  const hwList = (hw ?? []).map((h) => ({ ...h, status: hwLocal[h.id] ?? stateOf(h) }));
+  const pending = hwList.filter((h) => h.status === "none");
   const nextExam = exams?.[0];
   const bySubject = useMemo(() => {
     const m = new Map<string, { got: number; full: number }>();
@@ -264,8 +268,8 @@ export function StudentOverview({ name }: { name: string }) {
             <div className="list">
               {hwList.slice(0, 4).map((h) => (
                 <div className="row-link" key={h.id}>
-                  <button type="button" className="icon-btn" onClick={() => tick(h)} aria-pressed={!!h.done} aria-label={h.done ? "Mark as not done" : "Mark as done"} style={{ borderRadius: "50%", color: h.done ? "#fff" : "var(--fg-faint)", background: h.done ? "var(--good)" : undefined }}><Icon name="check" size={17} /></button>
-                  <span className="row-main"><strong style={{ textDecoration: h.done ? "line-through" : "none" }}>{h.title}</strong><span>{h.subject_name} · due {new Date(h.due_date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span></span>
+                  <ProgressTick work={{ status: h.status, phase: h.phase, can_tick: h.can_tick }} onTap={() => tick(h)} />
+                  <span className="row-main"><strong style={{ textDecoration: h.status === "approved" ? "line-through" : "none" }}>{h.title}</strong><span>{h.subject_name} · due {new Date(h.due_date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })}{h.status === "submitted" ? " · 50% waiting for teacher" : h.status === "approved" ? " · 100% ✅" : ""}</span></span>
                 </div>
               ))}
             </div>

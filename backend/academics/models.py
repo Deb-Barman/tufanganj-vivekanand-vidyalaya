@@ -222,8 +222,30 @@ class Homework(models.Model):
         return "open"
 
 
-class HomeworkCompletion(models.Model):
-    """A student ticking a homework item as done."""
+class Verified(models.Model):
+    """
+    Two-step "done": the student's tick is only 50 %. It becomes 100 % when the teacher who set the work checks
+    that it really was handed in at school and approves it.
+    """
+
+    #: Blank = the student has ticked it, the teacher has not checked it yet.
+    approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        abstract = True
+
+    @property
+    def status(self):
+        return "approved" if self.approved_at else "submitted"
+
+    @property
+    def progress(self):
+        return 100 if self.approved_at else 50
+
+
+class HomeworkCompletion(Verified):
+    """A student ticking a homework item as done (50 %), until the teacher approves it (100 %)."""
 
     homework = models.ForeignKey(Homework, on_delete=models.CASCADE, related_name="completions")
     student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE, related_name="homework_done")
@@ -287,8 +309,8 @@ class Project(models.Model):
         return "open"
 
 
-class ProjectCompletion(models.Model):
-    """A student ticking a project as done."""
+class ProjectCompletion(Verified):
+    """A student ticking a project as done (50 %), until the teacher approves it (100 %)."""
 
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name="completions")
     student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE, related_name="projects_done")

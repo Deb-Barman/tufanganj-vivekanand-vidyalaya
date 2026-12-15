@@ -301,9 +301,17 @@ export interface Homework {
   created_by_name: string;
   created_at: string;
   done: boolean | null;
+  /** Student only: 0 / 50 / 100. */
+  status: WorkStatus | null;
+  progress: number | null;
+  /** Staff only: students who ticked it (including approved ones) and who were approved. */
   submitted: number | null;
+  approved: number | null;
   class_size: number | null;
 }
+
+/** A student's tick on homework / a project: none = not ticked (0 %), submitted = ticked (50 %), approved = teacher checked it (100 %). */
+export type WorkStatus = "none" | "submitted" | "approved";
 
 export interface Exam {
   id: string;
@@ -323,6 +331,10 @@ export interface HomeworkCompletionRow {
   roll_number: string;
   done: boolean;
   completed_at: string | null;
+  status: WorkStatus;
+  progress: number;
+  approved_at: string | null;
+  approved_by_name: string;
 }
 
 export interface HomeworkCompletions {
@@ -357,7 +369,12 @@ export interface Project {
   created_by_name: string;
   created_at: string;
   done: boolean | null;
+  /** Student only: 0 / 50 / 100. */
+  status: WorkStatus | null;
+  progress: number | null;
+  /** Staff only: students who ticked it (including approved ones) and who were approved. */
   submitted: number | null;
+  approved: number | null;
   class_size: number | null;
 }
 

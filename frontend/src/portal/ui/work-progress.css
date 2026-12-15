@@ -1,0 +1,18 @@
+/* Homework / projects: 0 % → 50 % (student ticked) → 100 % (teacher approved). */
+.wp-tick { flex: none; border-radius: 50%; color: var(--fg-faint); }
+.wp-tick.half { color: var(--fg); background: conic-gradient(var(--warn) 0 50%, var(--panel) 0); }
+.wp-tick.half svg { filter: drop-shadow(0 0 2px var(--surface)); }
+.wp-tick.full { color: #fff; background: var(--good); }
+.wp-tick.locked { opacity: .5; cursor: not-allowed; }
+.wp-tick.half.locked, .wp-tick.full.locked { opacity: 1; }
+.wp-steps { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--fg-faint); }
+.wp-steps b { color: var(--fg-faint); }
+.wp-steps .on b { color: var(--accent); }
+.wp-steps .ok b { color: var(--good); }
+.wp-review-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.wp-review-top .tabs-note { margin: 0; flex: 1 1 200px; }
+.wp-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.wp-filter button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--surface); color: var(--fg-soft); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; box-shadow: var(--raise-sm); }
+.wp-filter button[aria-pressed="true"] { color: var(--accent-ink, #fff); background: var(--accent); }
+.wp-row { flex-wrap: wrap; gap: 8px 12px; }
+.wp-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }

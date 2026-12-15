@@ -3,12 +3,14 @@ import type { FormEvent } from "react";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/AuthContext";
 import { RESULT_TERMS } from "../../types/api";
-import type { Project, ProjectCompletions } from "../../types/api";
+import type { Project, WorkStatus } from "../../types/api";
 import { ClassYearPicker } from "../ui/ClassYear";
 import { useClassYears, yearQuery } from "../ui/classYears";
-import { EmptyState, Icon, Modal, PageHeader, Skeleton, StatusPill, classLabel, errText, fmtDate, listAll, todayISO, useUI, Select, DateField } from "../ui/kitExports";
+import { EmptyState, Icon, Modal, PageHeader, Skeleton, StatusPill, classLabel, errText, listAll, todayISO, useUI, Select, DateField } from "../ui/kitExports";
 import { PageLoading } from "../ui/PageLoading";
 import { useRefData } from "../ui/useRefData";
+import { ProgressTick, ReviewModal, Steps } from "../ui/workProgress";
+import { averageProgress, classPercent, nextTick, stateNote, stateOf, waiting } from "../ui/workState";
 
 const short = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const daysFromToday = (iso: string) => Math.round((new Date(iso + "T00:00:00").getTime() - new Date(todayISO() + "T00:00:00").getTime()) / 86400000);
@@ -48,57 +50,50 @@ function StudentProjects() {
   }, [toast, yq]);
 
   async function toggle(p: Project) {
-    if (!p.can_tick) {
-      toast("info", p.phase === "closed" ? `The deadline for this project was ${short(p.due_date)}, so it is locked.` : `This project starts on ${short(p.start_date)}.`);
-      return;
-    }
-    const done = !p.done;
-    setItems((prev) => prev?.map((x) => (x.id === p.id ? { ...x, done } : x)) ?? prev); // optimistic
+    const next = nextTick(p, "project", short(p.due_date));
+    if ("say" in next) { toast("info", next.say); return; }
+    const before = stateOf(p);
+    const set = (st: WorkStatus) => setItems((prev) => prev?.map((x) => (x.id === p.id ? { ...x, status: st, done: st !== "none", progress: st === "approved" ? 100 : st === "submitted" ? 50 : 0 } : x)) ?? prev);
+    set(next.to); // optimistic
     try {
-      await api.post(`/academics/projects/${p.id}/done/`, { done });
+      const res = await api.post<{ status: WorkStatus }>(`/academics/projects/${p.id}/done/`, { done: next.to !== "none" });
+      set(res.status);
+      if (res.status === "submitted") toast("success", "Ticked: 50%. It becomes 100% when your teacher checks your project at school.");
     } catch (e) {
-      setItems((prev) => prev?.map((x) => (x.id === p.id ? { ...x, done: !done } : x)) ?? prev);
+      set(before);
       toast("error", errText(e, "Could not update."));
     }
   }
 
   const terms = useMemo(() => RESULT_TERMS.filter((t) => (items ?? []).some((p) => p.term === t.value)), [items]);
   const shown = (items ?? []).filter((p) => !term || p.term === term);
-  const todo = shown.filter((p) => !p.done && p.phase !== "closed").sort((a, b) => a.due_date.localeCompare(b.due_date));
-  const missed = shown.filter((p) => !p.done && p.phase === "closed");
-  const done = shown.filter((p) => p.done);
-  const pct = shown.length ? Math.round((done.length / shown.length) * 100) : 0;
+  const todo = shown.filter((p) => stateOf(p) === "none" && p.phase !== "closed").sort((a, b) => a.due_date.localeCompare(b.due_date));
+  const missed = shown.filter((p) => stateOf(p) === "none" && p.phase === "closed");
+  const waitingList = shown.filter((p) => stateOf(p) === "submitted");
+  const done = shown.filter((p) => stateOf(p) === "approved");
+  const pct = averageProgress(shown);
 
   const row = (p: Project) => {
-    const st = statusLabel(p, p.done);
-    const locked = !p.can_tick;
+    const s = stateOf(p);
+    const st = statusLabel(p, s !== "none");
+    const note = stateNote(s);
     return (
       <div key={p.id} className="row-link" style={{ alignItems: "flex-start" }}>
-        <button
-          type="button"
-          onClick={() => toggle(p)}
-          aria-pressed={!!p.done}
-          aria-disabled={locked}
-          aria-label={locked ? (p.phase === "closed" ? "Locked: the deadline has passed" : "Locked: not started yet") : p.done ? "Mark as not done" : "Mark as done"}
-          title={locked ? (p.phase === "closed" ? "Locked — the deadline has passed" : "Not started yet") : undefined}
-          className="icon-btn"
-          style={{ borderRadius: "50%", color: p.done ? "#fff" : "var(--fg-faint)", background: p.done ? "var(--good)" : undefined, opacity: locked && !p.done ? 0.5 : 1, cursor: locked ? "not-allowed" : "pointer" }}
-        >
-          <Icon name={locked && !p.done ? "lock" : "check"} size={18} />
-        </button>
+        <ProgressTick work={{ status: s, phase: p.phase, can_tick: p.can_tick }} onTap={() => toggle(p)} />
         <span className="row-main" style={{ whiteSpace: "normal" }}>
-          <strong style={{ whiteSpace: "normal", textDecoration: p.done ? "line-through" : "none", opacity: p.done ? 0.6 : 1 }}>{p.title}</strong>
+          <strong style={{ whiteSpace: "normal", textDecoration: s === "approved" ? "line-through" : "none", opacity: s === "approved" ? 0.6 : 1 }}>{p.title}</strong>
           <span style={{ whiteSpace: "normal" }}>{metaText(p)}{metaText(p) ? " · " : ""}{windowText(p)}</span>
           {p.details && <span style={{ whiteSpace: "pre-wrap", color: "var(--fg-soft)", marginTop: 4 }}>{p.details}</span>}
+          {s !== "approved" && <Steps s={s} />}
         </span>
-        <StatusPill tone={st.tone}>{st.text}</StatusPill>
+        {note ? <StatusPill tone={note.tone}>{note.text}</StatusPill> : <StatusPill tone={st.tone}>{st.text}</StatusPill>}
       </div>
     );
   };
 
   return (
     <>
-      <PageHeader icon="layers" title="Projects" sub="Your class projects with their start date and deadline. Tap the circle when you finish one." />
+      <PageHeader icon="layers" title="Projects" sub="Tap the circle when you finish a project: that is 50%. Hand it in at school, and when your teacher approves it, it becomes 100%." />
       {((years && years.length > 1) || terms.length > 1) && (
         <div className="toolbar">
           {years && years.length > 1 && <ClassYearPicker years={years} value={year} onChange={setYear} />}
@@ -114,12 +109,13 @@ function StudentProjects() {
         <>
           <section className="panel" style={{ marginBottom: 18 }}>
             <div className="split" style={{ gap: 16 }}>
-              <div className="split-text"><span><b>{done.length}</b> of {shown.length} done</span><div className="pct-bar tone-good" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div></div>
+              <div className="split-text"><span><b>{pct}%</b> complete · {done.length} approved, {waitingList.length} waiting for the teacher, of {shown.length}</span><div className="pct-bar tone-good" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div></div>
             </div>
           </section>
           {todo.length > 0 && <div className="list" style={{ marginBottom: 22 }}>{todo.map(row)}</div>}
+          {waitingList.length > 0 && (<><p className="tabs-note" style={{ margin: "6px 0 10px" }}>50% — waiting for your teacher to approve</p><div className="list" style={{ marginBottom: 22 }}>{waitingList.map(row)}</div></>)}
           {missed.length > 0 && (<><p className="tabs-note" style={{ margin: "6px 0 10px" }}>Missed — the deadline has passed</p><div className="list" style={{ marginBottom: 22 }}>{missed.map(row)}</div></>)}
-          {done.length > 0 && (<><p className="tabs-note" style={{ margin: "6px 0 10px" }}>Completed</p><div className="list">{done.map(row)}</div></>)}
+          {done.length > 0 && (<><p className="tabs-note" style={{ margin: "6px 0 10px" }}>100% — approved by your teacher</p><div className="list">{done.map(row)}</div></>)}
         </>
       )}
     </>
@@ -140,17 +136,7 @@ function StaffProjects() {
   const [items, setItems] = useState<Project[] | null>(null);
   const [edit, setEdit] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
-  const [who, setWho] = useState<ProjectCompletions | "loading" | null>(null);
-
-  async function showWho(p: Project) {
-    setWho("loading");
-    try {
-      setWho(await api.get<ProjectCompletions>(`/academics/projects/${p.id}/completions/`));
-    } catch (err) {
-      setWho(null);
-      toast("error", errText(err, "Could not load who has finished."));
-    }
-  }
+  const [who, setWho] = useState<{ id: string; title: string } | null>(null);
 
   const cid = classId || ref?.classes[0]?.id || "";
   const subjects = ref?.subjects.filter((s) => s.school_class === cid) ?? [];
@@ -184,7 +170,7 @@ function StaffProjects() {
     try { await api.del(`/academics/projects/${p.id}/`); load(); toast("success", "Deleted."); } catch (err) { toast("error", errText(err, "Could not delete (you can only delete projects you set).")); }
   }
 
-  const sub = "Give a project to a class: set the semester, start date, deadline and details. Students tick it when done; you see who has finished.";
+  const sub = "Give a project to a class: set the semester, start date, deadline and details. Students tick it (50%); you check it at school and approve it (100%).";
   if (!ref) return <PageLoading icon="layers" title="Projects" sub={sub} rows={4} />;
   if (ref.classes.length === 0) return (<><PageHeader icon="layers" title="Projects" /><EmptyState icon="layers" title="No classes yet" text={isAdmin ? "Create classes first." : "Ask the Super Admin to set up classes."} /></>);
 
@@ -203,7 +189,8 @@ function StaffProjects() {
         <div className="list">
           {sorted.map((p) => {
             const st = statusLabel(p);
-            const pct = p.class_size ? Math.round(((p.submitted ?? 0) / p.class_size) * 100) : 0;
+            const pct = classPercent(p);
+            const wait = waiting(p);
             const mine = isAdmin || p.created_by === user?.id;
             return (
               <div key={p.id} className="row-link" style={{ alignItems: "flex-start" }}>
@@ -211,7 +198,7 @@ function StaffProjects() {
                   <strong style={{ whiteSpace: "normal" }}>{p.title}</strong>
                   <span style={{ whiteSpace: "normal" }}>{metaText(p)}{metaText(p) ? " · " : ""}{windowText(p)} · {st.text}</span>
                   {p.details && <span style={{ whiteSpace: "pre-wrap", color: "var(--fg-soft)", marginTop: 4 }}>{p.details}</span>}
-                  <span style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 6 }}><span className="pct-bar tone-good" style={{ flex: 1, maxWidth: 220 }}><i style={{ width: `${pct}%` }} /></span>{p.submitted ?? 0} of {p.class_size ?? 0} done{mine && <button type="button" className="link-btn" onClick={() => showWho(p)}>See who</button>}</span>
+                  <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginTop: 6 }}><span className="pct-bar tone-good" style={{ flex: 1, maxWidth: 220 }}><i style={{ width: `${pct}%` }} /></span>{p.approved ?? 0} approved · {p.submitted ?? 0} ticked of {p.class_size ?? 0}{mine && <button type="button" className={wait ? "btn btn-outline btn-sm" : "link-btn"} onClick={() => setWho({ id: p.id, title: p.title })}>{wait ? `Check & approve (${wait} waiting)` : "Check & approve"}</button>}</span>
                 </span>
                 {mine && (<>
                   <button type="button" className="icon-btn" onClick={() => setEdit({ ...p })} aria-label={`Edit ${p.title}`}><Icon name="edit" size={17} /></button>
@@ -241,20 +228,7 @@ function StaffProjects() {
           </form>
         )}
       </Modal>
-      <Modal open={who !== null} title={who && who !== "loading" ? `Who has finished — ${who.title}` : "Who has finished"} onClose={() => setWho(null)} footer={<button type="button" className="btn btn-primary btn-sm" onClick={() => setWho(null)}>Close</button>}>
-        {who === "loading" || who === null ? <Skeleton rows={4} /> : who.students.length === 0 ? (
-          <p className="modal-text">No students are assigned to this class yet.</p>
-        ) : (
-          <div className="list">
-            {[...who.students].sort((a, b) => Number(a.done) - Number(b.done) || a.full_name.localeCompare(b.full_name)).map((r) => (
-              <div key={r.student} className="row-link">
-                <span className="row-main"><strong>{r.full_name}</strong><span>{r.roll_number ? `Roll ${r.roll_number}` : "No roll number"}{r.done && r.completed_at ? ` · ticked ${fmtDate(r.completed_at)}` : ""}</span></span>
-                <StatusPill tone={r.done ? "good" : "muted"}>{r.done ? "done" : "not yet"}</StatusPill>
-              </div>
-            ))}
-          </div>
-        )}
-      </Modal>
+      <ReviewModal target={who} noun="project" onClose={() => setWho(null)} onChanged={load} />
     </>
   );
 }
