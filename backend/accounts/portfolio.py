@@ -165,6 +165,6 @@ def build_attendance(student_profile) -> dict:
         due = Homework.objects.filter(school_class=school_class, due_date__gte=start, due_date__lt=today)
         total_hw = due.count()
         if total_hw:
-            done = HomeworkCompletion.objects.filter(student=student_profile, homework__in=due).count()
+            done = HomeworkCompletion.objects.filter(student=student_profile, homework__in=due, approved_at__isnull=False).count()  # only what the teacher approved
             out["homework"] = {"done": done, "total": total_hw, "percent": _half_up(done / total_hw * 100)}
     return out
