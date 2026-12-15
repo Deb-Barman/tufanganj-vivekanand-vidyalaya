@@ -287,20 +287,67 @@ class TimetableEntrySerializer(serializers.ModelSerializer):
         return attrs
 
 
-class HomeworkSerializer(serializers.ModelSerializer):
+class WorkProgress(serializers.Serializer):
+    """
+    What a student and a teacher see about the tick on a homework / project item.
+    Student: done (ticked), status none | submitted | approved, progress 0 | 50 | 100.
+    Staff: submitted (ticked, incl. approved), approved, class_size.
+    """
+
+    done = serializers.SerializerMethodField()
+    status = serializers.SerializerMethodField()
+    progress = serializers.SerializerMethodField()
+    submitted = serializers.SerializerMethodField()
+    approved = serializers.SerializerMethodField()
+    class_size = serializers.SerializerMethodField()
+
+    def _mine(self, obj):
+        """The student's own completion of this item (None if not ticked) — from the list's prefetch when there is one."""
+        user = self.context["request"].user
+        mine = self.context.get("mine")
+        if mine is not None:
+            return mine.get(obj.id)
+        return obj.completions.filter(student__user=user).first()
+
+    def _is_student(self):
+        return bool(getattr(self.context["request"].user, "is_student", False))
+
+    def get_done(self, obj):
+        return self._mine(obj) is not None if self._is_student() else None
+
+    def get_status(self, obj):
+        if not self._is_student():
+            return None
+        c = self._mine(obj)
+        return c.status if c else "none"
+
+    def get_progress(self, obj):
+        if not self._is_student():
+            return None
+        c = self._mine(obj)
+        return c.progress if c else 0
+
+    def get_submitted(self, obj):
+        return None if self._is_student() else obj.completions.count()
+
+    def get_approved(self, obj):
+        return None if self._is_student() else obj.completions.filter(approved_at__isnull=False).count()
+
+    def get_class_size(self, obj):
+        return None if self._is_student() else obj.school_class.students.count()
+
+
+class HomeworkSerializer(WorkProgress, serializers.ModelSerializer):
     subject_name = serializers.CharField(source="subject.name", read_only=True)
     class_name = serializers.CharField(source="school_class.name", read_only=True)
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True, default="")
-    done = serializers.SerializerMethodField()
-    submitted = serializers.SerializerMethodField()
-    class_size = serializers.SerializerMethodField()
     phase = serializers.SerializerMethodField()
     can_tick = serializers.SerializerMethodField()
     start_date = serializers.DateField(required=False, allow_null=True)
 
     class Meta:
         model = Homework
-        fields = ["id", "school_class", "class_name", "subject", "subject_name", "title", "details", "start_date", "due_date", "phase", "can_tick", "created_by", "created_by_name", "created_at", "done", "submitted", "class_size"]
+        fields = ["id", "school_class", "class_name", "subject", "subject_name", "title", "details", "start_date", "due_date", "phase", "can_tick", "created_by", "created_by_name", "created_at", "done", "status", "progress", "submitted", "approved", "class_size"]
         read_only_fields = ["id", "created_by", "created_at"]
 
     def to_representation(self, instance):
@@ -316,21 +363,6 @@ class HomeworkSerializer(serializers.ModelSerializer):
         """True only for a student while the homework is inside its start–end window."""
         user = self.context["request"].user
         return bool(getattr(user, "is_student", False)) and obj.phase() == "open"
-
-    def get_done(self, obj):
-        user = self.context["request"].user
-        if not getattr(user, "is_student", False):
-            return None
-        done_ids = self.context.get("done_ids")
-        if done_ids is None:
-            return obj.completions.filter(student__user=user).exists()
-        return obj.id in done_ids
-
-    def get_submitted(self, obj):
-        return None if self.context["request"].user.is_student else obj.completions.count()
-
-    def get_class_size(self, obj):
-        return None if self.context["request"].user.is_student else obj.school_class.students.count()
 
     def validate_title(self, v):
         v = _plain(v)
@@ -361,16 +393,13 @@ class HomeworkSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
 
-class ProjectSerializer(serializers.ModelSerializer):
+class ProjectSerializer(WorkProgress, serializers.ModelSerializer):
     """A project for one class (optionally one semester and subject), with a start date and a deadline."""
 
     subject_name = serializers.CharField(source="subject.name", read_only=True, default="")
     class_name = serializers.CharField(source="school_class.name", read_only=True)
     term_label = serializers.CharField(source="get_term_display", read_only=True)
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True, default="")
-    done = serializers.SerializerMethodField()
-    submitted = serializers.SerializerMethodField()
-    class_size = serializers.SerializerMethodField()
     phase = serializers.SerializerMethodField()
     can_tick = serializers.SerializerMethodField()
     term = serializers.ChoiceField(choices=Result.Term.choices, required=False, allow_blank=True)
@@ -380,7 +409,7 @@ class ProjectSerializer(serializers.ModelSerializer):
         model = Project
         fields = [
             "id", "school_class", "class_name", "subject", "subject_name", "term", "term_label", "title", "details",
-            "start_date", "due_date", "phase", "can_tick", "created_by", "created_by_name", "created_at", "done", "submitted", "class_size",
+            "start_date", "due_date", "phase", "can_tick", "created_by", "created_by_name", "created_at", "done", "status", "progress", "submitted", "approved", "class_size",
         ]
         read_only_fields = ["id", "created_by", "created_at"]
 
@@ -390,21 +419,6 @@ class ProjectSerializer(serializers.ModelSerializer):
     def get_can_tick(self, obj):
         user = self.context["request"].user
         return bool(getattr(user, "is_student", False)) and obj.phase() == "open"
-
-    def get_done(self, obj):
-        user = self.context["request"].user
-        if not getattr(user, "is_student", False):
-            return None
-        done_ids = self.context.get("done_ids")
-        if done_ids is None:
-            return obj.completions.filter(student__user=user).exists()
-        return obj.id in done_ids
-
-    def get_submitted(self, obj):
-        return None if self.context["request"].user.is_student else obj.completions.count()
-
-    def get_class_size(self, obj):
-        return None if self.context["request"].user.is_student else obj.school_class.students.count()
 
     def validate_title(self, v):
         v = _plain(v)
