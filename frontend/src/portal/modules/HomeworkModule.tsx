@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/AuthContext";
-import type { Homework, HomeworkCompletions } from "../../types/api";
+import type { Homework, WorkStatus } from "../../types/api";
 import { ClassYearPicker } from "../ui/ClassYear";
 import { useClassYears, yearQuery } from "../ui/classYears";
-import { EmptyState, Icon, Modal, PageHeader, Skeleton, StatusPill, classLabel, errText, fmtDate, listAll, todayISO, useUI, Select, DateField } from "../ui/kitExports";
+import { EmptyState, Icon, Modal, PageHeader, Skeleton, StatusPill, classLabel, errText, listAll, todayISO, useUI, Select, DateField } from "../ui/kitExports";
 import { PageLoading } from "../ui/PageLoading";
 import { useRefData } from "../ui/useRefData";
+import { ProgressTick, ReviewModal, Steps } from "../ui/workProgress";
+import { averageProgress, classPercent, nextTick, stateNote, stateOf, waiting } from "../ui/workState";
 
 const short = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const daysFromToday = (iso: string) => Math.round((new Date(iso + "T00:00:00").getTime() - new Date(todayISO() + "T00:00:00").getTime()) / 86400000);
@@ -44,55 +46,49 @@ function StudentHomework() {
   }, [toast, yq]);
 
   async function toggle(h: Homework) {
-    if (!h.can_tick) {
-      toast("info", h.phase === "closed" ? `The end date for this homework was ${short(h.due_date)}, so it is locked.` : `This homework opens on ${short(h.start_date ?? h.due_date)}.`);
-      return;
-    }
-    const done = !h.done;
-    setItems((p) => p?.map((x) => (x.id === h.id ? { ...x, done } : x)) ?? p); // optimistic
+    const next = nextTick(h, "homework", short(h.due_date));
+    if ("say" in next) { toast("info", next.say); return; }
+    const before = stateOf(h);
+    const set = (s: WorkStatus) => setItems((p) => p?.map((x) => (x.id === h.id ? { ...x, status: s, done: s !== "none", progress: s === "approved" ? 100 : s === "submitted" ? 50 : 0 } : x)) ?? p);
+    set(next.to); // optimistic
     try {
-      await api.post(`/academics/homework/${h.id}/done/`, { done });
+      const res = await api.post<{ status: WorkStatus }>(`/academics/homework/${h.id}/done/`, { done: next.to !== "none" });
+      set(res.status);
+      if (res.status === "submitted") toast("success", "Ticked: 50%. It becomes 100% when your teacher checks your work at school.");
     } catch (e) {
-      setItems((p) => p?.map((x) => (x.id === h.id ? { ...x, done: !done } : x)) ?? p);
+      set(before);
       toast("error", errText(e, "Could not update."));
     }
   }
 
-  const todo = (items ?? []).filter((h) => !h.done && h.phase !== "closed");
-  const missed = (items ?? []).filter((h) => !h.done && h.phase === "closed");
-  const done = (items ?? []).filter((h) => h.done);
-  const pct = items && items.length ? Math.round((done.length / items.length) * 100) : 0;
+  const state = (h: Homework) => stateOf(h);
+  const todo = (items ?? []).filter((h) => state(h) === "none" && h.phase !== "closed");
+  const missed = (items ?? []).filter((h) => state(h) === "none" && h.phase === "closed");
+  const waitingList = (items ?? []).filter((h) => state(h) === "submitted");
+  const done = (items ?? []).filter((h) => state(h) === "approved");
+  const pct = averageProgress(items ?? []);
 
   const row = (h: Homework) => {
-    const due = dueLabel(h, h.done);
-    const locked = !h.can_tick;
+    const s = state(h);
+    const due = dueLabel(h, s !== "none");
+    const note = stateNote(s);
     return (
       <div key={h.id} className="row-link" style={{ alignItems: "flex-start" }}>
-        <button
-          type="button"
-          onClick={() => toggle(h)}
-          aria-pressed={!!h.done}
-          aria-disabled={locked}
-          aria-label={locked ? (h.phase === "closed" ? "Locked: the end date has passed" : "Locked: not started yet") : h.done ? "Mark as not done" : "Mark as done"}
-          title={locked ? (h.phase === "closed" ? "Locked — the end date has passed" : "Not started yet") : undefined}
-          className="icon-btn"
-          style={{ borderRadius: "50%", color: h.done ? "#fff" : "var(--fg-faint)", background: h.done ? "var(--good)" : undefined, opacity: locked && !h.done ? 0.5 : 1, cursor: locked ? "not-allowed" : "pointer" }}
-        >
-          <Icon name={locked && !h.done ? "lock" : "check"} size={18} />
-        </button>
+        <ProgressTick work={{ status: s, phase: h.phase, can_tick: h.can_tick }} onTap={() => toggle(h)} />
         <span className="row-main" style={{ whiteSpace: "normal" }}>
-          <strong style={{ whiteSpace: "normal", textDecoration: h.done ? "line-through" : "none", opacity: h.done ? 0.6 : 1 }}>{h.title}</strong>
+          <strong style={{ whiteSpace: "normal", textDecoration: s === "approved" ? "line-through" : "none", opacity: s === "approved" ? 0.6 : 1 }}>{h.title}</strong>
           <span style={{ whiteSpace: "normal" }}>{h.subject_name}{h.created_by_name ? ` · ${h.created_by_name}` : ""} · {windowText(h)}</span>
           {h.details && <span style={{ whiteSpace: "pre-wrap", color: "var(--fg-soft)", marginTop: 4 }}>{h.details}</span>}
+          {s !== "approved" && <Steps s={s} />}
         </span>
-        <StatusPill tone={due.tone}>{due.text}</StatusPill>
+        {note ? <StatusPill tone={note.tone}>{note.text}</StatusPill> : <StatusPill tone={due.tone}>{due.text}</StatusPill>}
       </div>
     );
   };
 
   return (
     <>
-      <PageHeader icon="clipboard" title="Homework" sub="Tap the circle when you finish a task. You can only tick it between its start and end date." />
+      <PageHeader icon="clipboard" title="Homework" sub="Tap the circle when you finish a task: that is 50%. Hand it in at school, and when your teacher approves it, it becomes 100%." />
       {years && years.length > 1 && <div className="toolbar"><ClassYearPicker years={years} value={year} onChange={setYear} /></div>}
       {items === null ? <Skeleton rows={4} /> : items.length === 0 ? (
         <EmptyState icon="clipboard" title="No homework" text="Nothing has been set for your class yet." />
@@ -100,12 +96,13 @@ function StudentHomework() {
         <>
           <section className="panel" style={{ marginBottom: 18 }}>
             <div className="split" style={{ gap: 16 }}>
-              <div className="split-text"><span><b>{done.length}</b> of {items.length} done</span><div className="pct-bar tone-good" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div></div>
+              <div className="split-text"><span><b>{pct}%</b> complete · {done.length} approved, {waitingList.length} waiting for the teacher, of {items.length}</span><div className="pct-bar tone-good" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div></div>
             </div>
           </section>
           {todo.length > 0 && <div className="list" style={{ marginBottom: 22 }}>{todo.map(row)}</div>}
+          {waitingList.length > 0 && (<><p className="tabs-note" style={{ margin: "6px 0 10px" }}>50% — waiting for your teacher to approve</p><div className="list" style={{ marginBottom: 22 }}>{waitingList.map(row)}</div></>)}
           {missed.length > 0 && (<><p className="tabs-note" style={{ margin: "6px 0 10px" }}>Missed — the end date has passed</p><div className="list" style={{ marginBottom: 22 }}>{missed.map(row)}</div></>)}
-          {done.length > 0 && (<><p className="tabs-note" style={{ margin: "6px 0 10px" }}>Completed</p><div className="list">{done.map(row)}</div></>)}
+          {done.length > 0 && (<><p className="tabs-note" style={{ margin: "6px 0 10px" }}>100% — approved by your teacher</p><div className="list">{done.map(row)}</div></>)}
         </>
       )}
     </>
@@ -123,17 +120,7 @@ function StaffHomework() {
   const [items, setItems] = useState<Homework[] | null>(null);
   const [edit, setEdit] = useState<Partial<Homework> | null>(null);
   const [saving, setSaving] = useState(false);
-  const [who, setWho] = useState<HomeworkCompletions | "loading" | null>(null);
-
-  async function showWho(h: Homework) {
-    setWho("loading");
-    try {
-      setWho(await api.get<HomeworkCompletions>(`/academics/homework/${h.id}/completions/`));
-    } catch (err) {
-      setWho(null);
-      toast("error", errText(err, "Could not load who has finished."));
-    }
-  }
+  const [who, setWho] = useState<{ id: string; title: string } | null>(null);
 
   const cid = classId || ref?.classes[0]?.id || "";
   const subjects = ref?.subjects.filter((s) => s.school_class === cid) ?? [];
@@ -166,12 +153,12 @@ function StaffHomework() {
     try { await api.del(`/academics/homework/${h.id}/`); load(); toast("success", "Deleted."); } catch (err) { toast("error", errText(err, "Could not delete (you can only delete homework you set).")); }
   }
 
-  if (!ref) return <PageLoading icon="clipboard" title="Homework" sub="Set homework for a class. Students tick it off; you see how many have finished." rows={4} />;
+  if (!ref) return <PageLoading icon="clipboard" title="Homework" sub="Set homework for a class. Students tick it (50%); you check it at school and approve it (100%)." rows={4} />;
   if (ref.classes.length === 0) return (<><PageHeader icon="clipboard" title="Homework" /><EmptyState icon="layers" title="No classes yet" text={isAdmin ? "Create classes and subjects first." : "Ask the Super Admin to set up classes and subjects."} /></>);
 
   return (
     <>
-      <PageHeader icon="clipboard" title="Homework" sub="Set homework for a class. Students tick it off; you see how many have finished." actions={<button type="button" className="btn btn-primary btn-sm" disabled={subjects.length === 0} onClick={() => setEdit({ subject: subjects[0]?.id, start_date: todayISO(), due_date: todayISO(), title: "", details: "" })}><Icon name="plus" size={16} /> Set homework</button>} />
+      <PageHeader icon="clipboard" title="Homework" sub="Set homework for a class. Students tick it (50%); you check it at school and approve it (100%)." actions={<button type="button" className="btn btn-primary btn-sm" disabled={subjects.length === 0} onClick={() => setEdit({ subject: subjects[0]?.id, start_date: todayISO(), due_date: todayISO(), title: "", details: "" })}><Icon name="plus" size={16} /> Set homework</button>} />
       <div className="toolbar">
         <div className="field-inline" style={{ flex: "1 1 260px" }}><label htmlFor="hwClass">Class</label>
           <Select id="hwClass" value={cid} onChange={(e) => setClassId(e.target.value)}>{ref.classes.map((c) => <option key={c.id} value={c.id}>{classLabel(c, ref.sessions)}</option>)}</Select></div>
@@ -182,13 +169,14 @@ function StaffHomework() {
         <div className="list">
           {sorted.map((h) => {
             const due = dueLabel(h);
-            const pct = h.class_size ? Math.round(((h.submitted ?? 0) / h.class_size) * 100) : 0;
+            const pct = classPercent(h);
+            const wait = waiting(h);
             return (
               <div key={h.id} className="row-link" style={{ alignItems: "flex-start" }}>
                 <span className="row-main" style={{ whiteSpace: "normal" }}>
                   <strong style={{ whiteSpace: "normal" }}>{h.title}</strong>
                   <span style={{ whiteSpace: "normal" }}>{h.subject_name} · {windowText(h)} · {due.text}{h.created_by_name ? ` · ${h.created_by_name}` : ""}</span>
-                  <span style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 6 }}><span className="pct-bar tone-good" style={{ flex: 1, maxWidth: 220 }}><i style={{ width: `${pct}%` }} /></span>{h.submitted ?? 0} of {h.class_size ?? 0} done{(isAdmin || h.created_by === user?.id) && <button type="button" className="link-btn" onClick={() => showWho(h)}>See who</button>}</span>
+                  <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginTop: 6 }}><span className="pct-bar tone-good" style={{ flex: 1, maxWidth: 220 }}><i style={{ width: `${pct}%` }} /></span>{h.approved ?? 0} approved · {h.submitted ?? 0} ticked of {h.class_size ?? 0}{(isAdmin || h.created_by === user?.id) && <button type="button" className={wait ? "btn btn-outline btn-sm" : "link-btn"} onClick={() => setWho({ id: h.id, title: h.title })}>{wait ? `Check & approve (${wait} waiting)` : "Check & approve"}</button>}</span>
                 </span>
                 <button type="button" className="icon-btn" onClick={() => setEdit(h)} aria-label="Edit"><Icon name="edit" size={17} /></button>
                 <button type="button" className="icon-btn danger" onClick={() => remove(h)} aria-label="Delete"><Icon name="trash" size={17} /></button>
@@ -211,20 +199,7 @@ function StaffHomework() {
           </form>
         )}
       </Modal>
-      <Modal open={who !== null} title={who && who !== "loading" ? `Who has finished — ${who.title}` : "Who has finished"} onClose={() => setWho(null)} footer={<button type="button" className="btn btn-primary btn-sm" onClick={() => setWho(null)}>Close</button>}>
-        {who === "loading" || who === null ? <Skeleton rows={4} /> : who.students.length === 0 ? (
-          <p className="modal-text">No students are assigned to this class yet.</p>
-        ) : (
-          <div className="list">
-            {[...who.students].sort((a, b) => Number(a.done) - Number(b.done) || a.full_name.localeCompare(b.full_name)).map((r) => (
-              <div key={r.student} className="row-link">
-                <span className="row-main"><strong>{r.full_name}</strong><span>{r.roll_number ? `Roll ${r.roll_number}` : "No roll number"}{r.done && r.completed_at ? ` · ticked ${fmtDate(r.completed_at)}` : ""}</span></span>
-                <StatusPill tone={r.done ? "good" : "muted"}>{r.done ? "done" : "not yet"}</StatusPill>
-              </div>
-            ))}
-          </div>
-        )}
-      </Modal>
+      <ReviewModal target={who} noun="homework" onClose={() => setWho(null)} onChanged={load} />
     </>
   );
 }
