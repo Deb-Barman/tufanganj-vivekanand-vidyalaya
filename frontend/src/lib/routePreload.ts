@@ -27,6 +27,7 @@ const MODULES: Record<string, Loader> = {
   academics: L.AcademicSetupModule, students: L.StudentsModule,
   database: L.DatabaseModule, data: L.DataViewModule, promotion: L.PromotionModule,
   profile: L.ProfileModule, import: L.ImportModule, "attendance-report": L.AttendanceReportModule,
+  ranking: L.RankingModule, contacts: L.ContactsModule,
 };
 
 const DASH = "/portal/dashboard";
