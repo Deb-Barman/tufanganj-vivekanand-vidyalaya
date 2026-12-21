@@ -1,5 +1,5 @@
 from django.urls import path
-from . import console_views, profiles, views
+from . import console_views, contacts, profiles, views
 
 app_name = "accounts"
 
@@ -12,6 +12,10 @@ urlpatterns = [
     path("me/", views.MeView.as_view(), name="me"),
     path("me/profile/", profiles.MyProfileView.as_view(), name="my_profile"),
     path("me/profile/photo/", profiles.MyProfilePhotoView.as_view(), name="my_profile_photo"),
+    # Private contact details: the owner, Teachers and the Super Admin only (see accounts/contacts.py)
+    path("me/contact/", contacts.MyContactView.as_view(), name="my_contact"),
+    path("contacts/", contacts.ContactDirectoryView.as_view(), name="contact_directory"),
+    path("contacts/<uuid:pk>/", contacts.ContactDetailView.as_view(), name="contact_detail"),
     path("profiles/find/", profiles.PublicProfileFindView.as_view(), name="public_profile_find"),
     path("profiles/<str:role>/<str:username>/", profiles.PublicProfileView.as_view(), name="public_profile"),
     path("me/change-password/", views.ChangePasswordView.as_view(), name="change_password"),
