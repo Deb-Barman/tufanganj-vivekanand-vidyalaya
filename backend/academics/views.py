@@ -11,6 +11,8 @@ from rest_framework.permissions import AllowAny
 from accounts.models import Role, User
 from accounts.permissions import IsAuthenticatedActiveUser, IsSuperAdmin, IsSuperAdminOrReadOnly, IsSuperAdminOrTeacher
 
+from .enrollment import class_ids_for
+from .ranking import ALL as RANK_ALL, ClassRanking
 from .models import (
     AcademicSession,
     Attendance,
@@ -924,3 +926,122 @@ class PromotionUndoView(APIView):
             raise ValidationError("That promotion was not found.")
         promotion.undo_promotion(batch)
         return Response({"undone": True})
+
+
+# --- Ranking ----------------------------------------------------------------
+# Ranks are worked out in academics/ranking.py. THIS view decides who sees what:
+#   * a student sees their OWN rank (per exam and for all exams together) in any class they have been in, the class
+#     average, and — unless the Super Admin turned it off — the names of the top few students (ranking_top);
+#   * a Teacher or the Super Admin sees the whole class with every student's marks and who is not ranked yet;
+#   * the Super Admin can hide the page from students for a session while marks are still being entered.
+
+def _class_or_404(value):
+    try:
+        return SchoolClass.objects.select_related("session").filter(pk=uuid.UUID(str(value))).first()
+    except (ValueError, AttributeError):
+        return None
+
+
+def _class_json(c):
+    return {"id": str(c.id), "label": str(c), "session": c.session.label}
+
+
+class RankingView(APIView):
+    """GET /api/academics/ranking/?school_class=<id>&term=ALL|SEM1|SEM2|SEM3|SEM4|ANNUAL"""
+
+    permission_classes = [IsAuthenticatedActiveUser]
+
+    def get(self, request):
+        term = (request.query_params.get("term") or RANK_ALL).upper()
+        if term != RANK_ALL and term not in Result.Term.values:
+            raise ValidationError({"term": "Choose ALL, SEM1, SEM2, SEM3, SEM4 or ANNUAL."})
+        resp = self._student(request, term) if request.user.is_student else self._staff(request, term)
+        resp["Cache-Control"] = "no-store"
+        return resp
+
+    # ── students ──
+    def _student(self, request, term):
+        profile = StudentProfile.objects.filter(user=request.user).select_related("school_class__session").first()
+        if profile is None:
+            return Response({"view": "student", "visible": True, "school_class": None})
+        allowed = {str(i) for i in class_ids_for(profile)}
+        wanted = request.query_params.get("school_class")
+        if wanted and str(wanted) not in allowed:
+            raise PermissionDenied("You can only see the ranking of a class you have been in.")
+        cls = _class_or_404(wanted) if wanted else profile.school_class
+        if cls is None:  # not in a class yet, or finished the last class: show the most recent class year
+            last = ClassEnrollment.objects.filter(student=profile).select_related("school_class__session").order_by("-school_class__session__label").first()
+            cls = last.school_class if last else None
+        if cls is None:
+            return Response({"view": "student", "visible": True, "school_class": None})
+        session = cls.session
+        base = {"view": "student", "school_class": _class_json(cls), "term": term}
+        if not session.ranking_visible:
+            return Response({**base, "visible": False})
+        rk = ClassRanking(cls)
+        sid = str(profile.pk)
+        block = rk.block(term)
+        top = []
+        if session.ranking_top > 0:
+            ranked = sorted(((r["rank"], k) for k, r in block["rows"].items() if r["complete"] and r["rank"] <= session.ranking_top))
+            names = {str(p.pk): p.user.full_name for p in StudentProfile.objects.filter(pk__in=[k for _, k in ranked]).select_related("user")}
+            top = [{"rank": rank, "name": names.get(k, "Student"), "percent": float(block["rows"][k]["percent"]), "is_me": k == sid} for rank, k in sorted(ranked, key=lambda x: (x[0], names.get(x[1], "")))][:60]
+        return Response({
+            **base,
+            "visible": True,
+            "terms": rk.term_options(),
+            "me": rk.me(term, sid),
+            "history": rk.history(sid),
+            "stats": rk.stats(term),
+            "ranked": block["ranked"],
+            "examinees": block["examinees"],
+            "provisional": block["ranked"] < block["examinees"],
+            "top": top,
+            "top_limit": session.ranking_top,
+        })
+
+    # ── teachers and the Super Admin ──
+    def _staff(self, request, term):
+        wanted = request.query_params.get("school_class")
+        if not wanted:
+            return Response({"view": "staff", "school_class": None})
+        cls = _class_or_404(wanted)
+        if cls is None:
+            raise ValidationError({"school_class": "That class does not exist."})
+        session = cls.session
+        rk = ClassRanking(cls)
+        block = rk.block(term)
+        roster = {}
+        for e in ClassEnrollment.objects.filter(school_class=cls).select_related("student__user"):
+            roster[str(e.student_id)] = (e.student, e.roll_number or e.student.roll_number)
+        for p in StudentProfile.objects.filter(school_class=cls).select_related("user"):
+            roster.setdefault(str(p.pk), (p, p.roll_number))
+        missing_profiles = [k for k in block["rows"] if k not in roster]
+        for p in StudentProfile.objects.filter(pk__in=missing_profiles).select_related("user"):
+            roster[str(p.pk)] = (p, p.roll_number)
+        rows = []
+        for k, (p, roll) in roster.items():
+            r = block["rows"].get(k)
+            row = {"student": k, "name": p.user.full_name, "username": p.user.username, "roll": roll or "", "rank": None, "percent": None, "got": None, "full": None, "subjects": 0, "status": "no_results", "missing": []}
+            if r is not None:
+                row.update(percent=float(r["percent"]), got=float(r["got"]), full=float(r["full"]), subjects=r["subjects"])
+                if r["complete"]:
+                    row.update(status="ranked", rank=r["rank"])
+                else:
+                    row.update(status="not_ranked", missing=rk.missing_names(term, k))
+            rows.append(row)
+        order = {"ranked": 0, "not_ranked": 1, "no_results": 2}
+        rows.sort(key=lambda x: (order[x["status"]], x["rank"] or 0, x["name"].lower()))
+        return Response({
+            "view": "staff",
+            "school_class": _class_json(cls),
+            "session": {"id": str(session.id), "label": session.label, "ranking_visible": session.ranking_visible, "ranking_top": session.ranking_top},
+            "term": term,
+            "terms": rk.term_options(),
+            "rows": rows,
+            "stats": rk.stats(term),
+            "ranked": block["ranked"],
+            "examinees": block["examinees"],
+            "class_size": len(rows),
+            "provisional": block["ranked"] < block["examinees"],
+        })
