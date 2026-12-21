@@ -57,6 +57,33 @@ class IsSuperAdminOrReadOnly(BasePermission):
         return request.user.is_super_admin
 
 
+class IsStaffWriteOwnOrAdmin(BasePermission):
+    """
+    Notices, blog articles and other posts that staff publish.
+      * read: any signed-in, active account;
+      * create: the Super Admin or a Teacher;
+      * edit / delete an existing post: the Super Admin (any post) or the Teacher who wrote it (their own only).
+    A post whose author account was deleted (created_by is empty) can only be changed by the Super Admin.
+    """
+
+    message = "Only the Super Admin or a Teacher can publish here, and a Teacher can change only their own posts."
+
+    def has_permission(self, request, view):
+        if not _active(request.user):
+            return False
+        if request.method in SAFE_METHODS:
+            return True
+        return request.user.is_super_admin or request.user.is_teacher
+
+    def has_object_permission(self, request, view, obj):
+        if not _active(request.user):
+            return False
+        if request.method in SAFE_METHODS or request.user.is_super_admin:
+            return True
+        author_id = getattr(obj, "created_by_id", None)
+        return request.user.is_teacher and author_id is not None and author_id == request.user.id
+
+
 class IsOwnerStudentOrStaff(BasePermission):
     """
     Object-level permission for per-student records (attendance, results,

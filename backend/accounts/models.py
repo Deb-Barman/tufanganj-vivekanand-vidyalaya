@@ -171,6 +171,52 @@ class PublicProfile(models.Model):
         return f"Profile of {self.user.username}"
 
 
+class PrivateDetails(models.Model):
+    """
+    The PRIVATE side of a profile: phone numbers, e-mail addresses, home address, family and emergency contacts.
+
+    Why a separate table: everything in PublicProfile may be shown to the whole internet, so nothing private is ever
+    stored there. This table is the opposite — it is NEVER sent to the public site, to other students, or to a visitor.
+    Who may read it is decided on the server (accounts/contacts.py), not in the browser:
+      * the owner reads and edits their own;
+      * a Teacher or the Super Admin may read any student's or teacher's;
+      * only the Super Admin may edit someone else's (to fix a wrong number at the school office).
+
+    Deliberately NOT collected: government ID numbers, religion / caste / category, health conditions, photos of
+    documents. A school directory does not need them and keeping less data is the safest data protection.
+    """
+
+    BLOOD_GROUPS = ["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True, related_name="private_details")
+    #: [{"label": "Mobile|Home|Work|WhatsApp|Other", "number": "+919876543210", "primary": bool, "whatsapp": bool}] (max 5)
+    phones = models.JSONField(default=list, blank=True)
+    #: [{"label": "Personal|School|Parent|Other", "email": "a@b.com", "primary": bool}] (max 5)
+    emails = models.JSONField(default=list, blank=True)
+    #: Family and emergency contacts: [{"name", "relation", "phone", "emergency": bool}] (max 6)
+    people = models.JSONField(default=list, blank=True)
+    date_of_birth = models.DateField(null=True, blank=True)
+    blood_group = models.CharField(max_length=3, blank=True)
+    address_line = models.CharField(max_length=200, blank=True)
+    town = models.CharField(max_length=80, blank=True)
+    district = models.CharField(max_length=60, blank=True)
+    state = models.CharField(max_length=60, blank=True)
+    pincode = models.CharField(max_length=6, blank=True)
+    #: How the school should reach this person first: "call", "whatsapp", "email" or blank (no preference).
+    preferred_contact = models.CharField(max_length=10, blank=True)
+    #: Free short text, e.g. "after 5 pm" — helps the office call at a good time.
+    best_time = models.CharField(max_length=80, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    #: Who saved it last (the owner, or the Super Admin when the office corrected it).
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        db_table = "private_details"
+
+    def __str__(self):
+        return f"Private details of {self.user.username}"
+
+
 class LoginFailure(models.Model):
     """
     Wrong-password counter for ONE username from ONE network address.

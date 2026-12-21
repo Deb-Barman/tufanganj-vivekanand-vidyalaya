@@ -29,10 +29,12 @@ class NoticeTests(BaseAPITestCase):
         res = self.admin_client.post("/api/notices/", {"title": "<script></script>", "body": "x"}, format="json")
         self.assertEqual(res.status_code, 400)
 
-    def test_only_super_admin_can_write(self):
-        for role in (Role.TEACHER, Role.STUDENT):
-            client = self.login(self.make_user(f"u-{role}", role))
-            self.assertEqual(client.post("/api/notices/", {"title": "t", "body": "b"}, format="json").status_code, 403)
+    def test_only_staff_can_write(self):
+        # V25: Teachers publish too (see test_teacher_posts.py); students and signed-out visitors never can.
+        client = self.login(self.make_user(f"u-{Role.STUDENT}", Role.STUDENT))
+        self.assertEqual(client.post("/api/notices/", {"title": "t", "body": "b"}, format="json").status_code, 403)
+        teacher = self.login(self.make_user(f"u-{Role.TEACHER}", Role.TEACHER))
+        self.assertEqual(teacher.post("/api/notices/", {"title": "t", "body": "b"}, format="json").status_code, 201)
         self.assertEqual(APIClient().post("/api/notices/", {"title": "t", "body": "b"}, format="json").status_code, 401)
 
     def test_public_list_is_open_but_hides_internal_user_ids(self):

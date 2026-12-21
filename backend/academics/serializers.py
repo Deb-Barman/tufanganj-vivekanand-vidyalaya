@@ -26,10 +26,11 @@ from .models import (
 class AcademicSessionSerializer(serializers.ModelSerializer):
     class Meta:
         model = AcademicSession
-        fields = ["id", "label", "is_current", "start_date", "working_days", "attendance_min_percent"]
+        fields = ["id", "label", "is_current", "start_date", "working_days", "attendance_min_percent", "ranking_visible", "ranking_top"]
         extra_kwargs = {
             "working_days": {"min_value": 1, "max_value": 366},
             "attendance_min_percent": {"min_value": 1, "max_value": 100},
+            "ranking_top": {"min_value": 0, "max_value": 50},
         }
 
     # Only one session can be "current" — marking one unmarks the rest.

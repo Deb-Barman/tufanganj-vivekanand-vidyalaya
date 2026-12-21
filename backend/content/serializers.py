@@ -120,10 +120,13 @@ class ArticleSerializer(LinkOrUploadMixin, serializers.ModelSerializer):
     upload_field, link_field, adjust_field = "cover_image", "cover_link", "cover_adjust"
     cover_link = serializers.CharField(required=False, allow_blank=True, max_length=1000)
     cover_adjust = serializers.CharField(required=False, allow_blank=True, max_length=24)
+    #: Who wrote it: the byline on the public page ("SUPER_ADMIN" = the school office, "TEACHER" = a teacher).
+    created_by_name = serializers.CharField(source="created_by.full_name", read_only=True, default="")
+    created_by_role = serializers.CharField(source="created_by.role", read_only=True, default="")
 
     class Meta:
         model = Article
-        fields = ["id", "title", "slug", "excerpt", "body", "cover_image", "cover_link", "cover_adjust", "published", "created_by", "created_at", "updated_at"]
+        fields = ["id", "title", "slug", "excerpt", "body", "cover_image", "cover_link", "cover_adjust", "published", "created_by", "created_by_name", "created_by_role", "created_at", "updated_at"]
         read_only_fields = ["id", "slug", "created_by", "created_at", "updated_at"]
 
     def validate_title(self, value):
@@ -305,7 +308,7 @@ class AdmissionAdminSerializer(AdmissionSerializer):
 
 class PublicArticleSerializer(ArticleSerializer):
     class Meta(ArticleSerializer.Meta):
-        fields = ["id", "title", "slug", "excerpt", "body", "cover_image", "cover_adjust", "created_at", "updated_at"]
+        fields = ["id", "title", "slug", "excerpt", "body", "cover_image", "cover_adjust", "created_by_name", "created_by_role", "created_at", "updated_at"]
         read_only_fields = fields
 
 

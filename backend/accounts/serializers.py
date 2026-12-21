@@ -184,6 +184,14 @@ class AdminUpdateUserSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Super Admin accounts cannot be modified through this endpoint.")
         return attrs
 
+    def update(self, instance, validated_data):
+        user = super().update(instance, validated_data)
+        if "phone" in validated_data or "email" in validated_data:
+            from .contacts import adopt_user_fields  # imported here: contacts imports models, this file is loaded very early
+
+            adopt_user_fields(user)  # the phone / e-mail the office typed becomes the primary one in the private details
+        return user
+
 
 class AdminResetPasswordSerializer(serializers.Serializer):
     new_password = serializers.CharField(write_only=True, validators=[validate_password])

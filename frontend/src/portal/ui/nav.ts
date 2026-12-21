@@ -18,12 +18,12 @@ export const NAV: NavItem[] = [
   { to: "", label: "Overview", icon: "home", roles: ALL, group: "Home", hint: "Your dashboard" },
   { to: "profile", label: "My profile", icon: "user", roles: ALL, group: "Home", hint: "Your details and public profile page" },
 
-  { to: "notices", label: "Notices", icon: "megaphone", roles: ALL, group: "Communicate", hint: "Publish and read notices" },
+  { to: "notices", label: "Notices", icon: "megaphone", roles: ALL, group: "Communicate", hint: "Publish and read notices — teachers can publish too" },
   { to: "events", label: "Events", icon: "calendar", roles: ALL, group: "Communicate", hint: "School calendar" },
   { to: "admissions", label: "Admissions", icon: "inbox", roles: ADMIN, group: "Communicate", hint: "Enquiries from the website" },
   { to: "messages", label: "Messages", icon: "mail", roles: ADMIN, group: "Communicate", hint: "Messages sent from the Contact page" },
 
-  { to: "blog", label: "Blog", icon: "book", roles: ALL, group: "Website", hint: "Articles on the public site" },
+  { to: "blog", label: "Blog & Articles", icon: "book", roles: ALL, group: "Website", hint: "Write and publish articles on the public site" },
   { to: "gallery", label: "Gallery", icon: "image", roles: ALL, group: "Website", hint: "Photos" },
   { to: "downloads", label: "Downloads", icon: "download", roles: ALL, group: "Website", hint: "Forms and documents" },
   { to: "achievements", label: "Achievements", icon: "award", roles: ADMIN, group: "Website", hint: "Add results and awards to the website" },
@@ -35,12 +35,14 @@ export const NAV: NavItem[] = [
   { to: "exams", label: "Exams", icon: "calendar", roles: ALL, group: "Academics", hint: "Exam schedule" },
   { to: "attendance", label: "Attendance", icon: "checkCircle", roles: ALL, group: "Academics", hint: "Mark or view attendance" },
   { to: "results", label: "Results", icon: "award", roles: ALL, group: "Academics", hint: "Enter or view marks" },
+  { to: "ranking", label: "Ranking", icon: "trophy", roles: ALL, group: "Academics", hint: "Class rank for every exam and for all exams together" },
   { to: "marksheets", label: "Marksheets", icon: "file", roles: ALL, group: "Academics", hint: "Upload or download marksheets" },
   { to: "attendance-report", label: "Attendance report", icon: "trend", roles: ADMIN, group: "Academics", hint: "Attendance % and who needs attention" },
   { to: "academics", label: "Classes & Subjects", icon: "layers", roles: ADMIN, group: "Academics", hint: "Sessions, classes, subjects" },
   { to: "promotion", label: "Promote students", icon: "trend", roles: ADMIN, group: "Academics", hint: "Year-end: move students up to the next class" },
 
   { to: "students", label: "Students", icon: "cap", roles: STAFF, group: "People", hint: "Student profiles and classes" },
+  { to: "contacts", label: "Contacts", icon: "phone", roles: STAFF, group: "People", hint: "Private phone numbers, e-mails and addresses of students and teachers" },
   { to: "teachers", label: "Faculty", icon: "school", roles: ALL, group: "People", hint: "Teacher directory" },
   { to: "accounts", label: "Accounts", icon: "users", roles: ADMIN, group: "People", hint: "Create logins and set passwords" },
 

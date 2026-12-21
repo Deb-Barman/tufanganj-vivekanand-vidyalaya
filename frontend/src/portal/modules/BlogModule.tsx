@@ -8,17 +8,22 @@ import { MediaSourceField } from "../ui/MediaSourceField";
 import { appendMedia, emptyMedia, mediaInvalid } from "../ui/mediaHelpers";
 import type { MediaValue } from "../ui/mediaHelpers";
 import { SkBlog } from "../ui/Skeletons";
-import { EmptyState, Icon, Modal, PageHeader, StatusPill, errText, fmtDate, listAll, useUI } from "../ui/kitExports";
+import { EmptyState, Icon, Modal, PageHeader, Segmented, StatusPill, errText, fmtDate, listAll, useUI } from "../ui/kitExports";
 import "./blog.css";
 
 type Draft = { id?: string; title: string; excerpt: string; body: string; cover: string | null; source?: Article["source"]; adjust: string };
 const blank = (): Draft => ({ title: "", excerpt: "", body: "", cover: null, adjust: "" });
 
-/** Blog & Articles. Everyone reads published articles as cards; the Super Admin writes, edits, publishes and deletes. */
+/**
+ * Blog & Articles. Everyone reads published articles as cards. The Super Admin and Teachers write and publish;
+ * a Teacher edits, unpublishes or deletes only their own articles (the server enforces it — this just hides the buttons).
+ */
 export function BlogModule() {
   const { user } = useAuth();
   const { toast, confirm } = useUI();
-  const canPublish = user?.role === "SUPER_ADMIN";
+  const canPublish = user?.role === "SUPER_ADMIN" || user?.role === "TEACHER";
+  const canEdit = (a: Article) => user?.role === "SUPER_ADMIN" || (user?.role === "TEACHER" && !!a.created_by && a.created_by === user.id);
+  const [scope, setScope] = useState<"all" | "mine">("all");
 
   const [articles, setArticles] = useState<Article[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -29,7 +34,7 @@ export function BlogModule() {
 
   const load = useCallback(async () => {
     try {
-      // The server decides what each role may see (drafts are for the Super Admin only) — never a frontend filter.
+      // The server decides what each role may see (drafts: the Super Admin sees all, a Teacher only their own) — never a frontend filter.
       setArticles(await listAll<Article>("/content/articles/"));
     } catch (e) {
       toast("error", errText(e, "Could not load articles."));
@@ -102,35 +107,42 @@ export function BlogModule() {
     }
   }
 
+  const shown = scope === "mine" ? (articles ?? []).filter((a) => !!a.created_by && a.created_by === user?.id) : articles ?? [];
+
   return (
     <>
       <PageHeader
         icon="book"
         title="Blog & Articles"
-        sub={canPublish ? "Write, publish or unpublish articles. Only published articles show on the public website." : "School news and stories."}
+        sub={user?.role === "TEACHER" ? "Write and publish articles under your name. Only published articles show on the public website; drafts are visible to you and the Super Admin." : canPublish ? "Write, publish or unpublish articles. Only published articles show on the public website." : "School news and stories."}
         actions={canPublish && (<button type="button" className="btn btn-primary btn-sm" onClick={openNew}><Icon name="plus" size={16} /> New article</button>)}
       />
 
+      {canPublish && articles !== null && articles.length > 0 && (
+        <div className="toolbar"><Segmented value={scope} onChange={setScope} options={[{ value: "all", label: "All articles" }, { value: "mine", label: "My articles", count: articles.filter((a) => !!a.created_by && a.created_by === user?.id).length }]} /></div>
+      )}
       {articles === null ? (
         <SkBlog />
       ) : articles.length === 0 ? (
         <EmptyState icon="book" title="No articles yet" text={canPublish ? "Use “New article” to write the first one." : "New stories appear here as soon as the school publishes them."} />
+      ) : shown.length === 0 ? (
+        <EmptyState icon="book" title="You have not written an article yet" text="Use “New article” — save it as a draft first, publish when it is ready." />
       ) : (
         <div className="bl-grid">
-          {articles.map((a) => (
+          {shown.map((a) => (
             <article className="bl-card" key={a.id}>
               <button type="button" className="bl-open" onClick={() => setReading(a)} aria-label={`Read: ${a.title}`}>
                 <span className="bl-cover">
                   {a.cover_image ? <AdjustedImg src={a.cover_image} adjust={a.cover_adjust} alt="" /> : <Icon name="book" size={34} />}
-                  {canPublish && <span className="bl-flag"><StatusPill tone={a.published ? "good" : "warn"}>{a.published ? "Published" : "Draft"}</StatusPill></span>}
+                  {canEdit(a) && <span className="bl-flag"><StatusPill tone={a.published ? "good" : "warn"}>{a.published ? "Published" : "Draft"}</StatusPill></span>}
                 </span>
                 <span className="bl-body">
                   <strong>{a.title}</strong>
                   {a.excerpt && <span className="bl-ex">{a.excerpt}</span>}
-                  <span className="bl-meta"><span>{fmtDate(a.created_at)}</span><span className="bl-read">Read →</span></span>
+                  <span className="bl-meta"><span>{fmtDate(a.created_at)}{a.created_by_name ? ` · ${a.created_by_name}` : ""}</span><span className="bl-read">Read →</span></span>
                 </span>
               </button>
-              {canPublish && (
+              {canEdit(a) && (
                 <div className="bl-actions">
                   <button type="button" className="btn btn-outline btn-sm" onClick={() => openEdit(a)}><Icon name="edit" size={15} /> Edit</button>
                   <button type="button" className="btn btn-ghost btn-sm" disabled={busyId === a.id} onClick={() => togglePublish(a)}>{a.published ? "Unpublish" : "Publish"}</button>
@@ -146,7 +158,7 @@ export function BlogModule() {
         {reading && (
           <div className="bl-read-view">
             {reading.cover_image && <div className="bl-read-cover"><AdjustedImg src={reading.cover_image} adjust={reading.cover_adjust} alt="" loading="eager" /></div>}
-            <p className="bl-read-meta">{fmtDate(reading.created_at)}{canPublish && !reading.published ? " · Draft" : ""}</p>
+            <p className="bl-read-meta">{fmtDate(reading.created_at)}{reading.created_by_name ? ` · By ${reading.created_by_name}${reading.created_by_role === "TEACHER" ? " (teacher)" : ""}` : ""}{canEdit(reading) && !reading.published ? " · Draft" : ""}</p>
             <div className="bl-read-body">{reading.body}</div>
           </div>
         )}

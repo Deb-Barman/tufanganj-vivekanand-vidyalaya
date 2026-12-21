@@ -4,7 +4,9 @@ from rest_framework import generics, status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from accounts.permissions import IsSuperAdmin, IsSuperAdminOrReadOnly
+from django.db.models import Q
+
+from accounts.permissions import IsStaffWriteOwnOrAdmin, IsSuperAdmin, IsSuperAdminOrReadOnly
 from config.clientip import SafeAnonRateThrottle, client_ip
 
 from .models import Achievement, Admission, AppRelease, Article, ContactMessage, Event, GalleryImage, SchoolForm
@@ -33,7 +35,7 @@ from .serializers import (
 class PublicArticleListView(generics.ListAPIView):
     permission_classes = [AllowAny]
     serializer_class = PublicArticleSerializer
-    queryset = Article.objects.filter(published=True)
+    queryset = Article.objects.select_related("created_by").filter(published=True)
 
 
 class PublicArticleDetailView(generics.RetrieveAPIView):
@@ -41,36 +43,42 @@ class PublicArticleDetailView(generics.RetrieveAPIView):
 
     permission_classes = [AllowAny]
     serializer_class = PublicArticleSerializer
-    queryset = Article.objects.filter(published=True)
+    queryset = Article.objects.select_related("created_by").filter(published=True)
     lookup_field = "slug"
 
 
-class ArticleListCreateView(generics.ListCreateAPIView):
-    """Super Admin sees drafts + published; write is Super-Admin-only."""
+def _readable_articles(user):
+    """
+    Which articles a signed-in person may open: the Super Admin sees everything (drafts too), a Teacher sees every
+    published article plus their OWN drafts, everyone else sees published articles only.
+    Used by the list AND the detail view, so a draft can never be read by guessing its ID.
+    """
+    if user.is_authenticated and user.is_super_admin:
+        return Article.objects.select_related("created_by")
+    if user.is_authenticated and user.is_teacher:
+        return Article.objects.select_related("created_by").filter(Q(published=True) | Q(created_by=user))
+    return Article.objects.select_related("created_by").filter(published=True)
 
-    permission_classes = [IsSuperAdminOrReadOnly]
+
+class ArticleListCreateView(generics.ListCreateAPIView):
+    """Blog & Articles. The Super Admin and Teachers write and publish; a Teacher changes only their own articles."""
+
+    permission_classes = [IsStaffWriteOwnOrAdmin]
     serializer_class = ArticleSerializer
 
     def get_queryset(self):
-        if self.request.user.is_authenticated and self.request.user.is_super_admin:
-            return Article.objects.all()
-        return Article.objects.filter(published=True)
+        return _readable_articles(self.request.user)
 
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
 
 
 class ArticleDetailView(generics.RetrieveUpdateDestroyAPIView):
-    permission_classes = [IsSuperAdminOrReadOnly]
+    permission_classes = [IsStaffWriteOwnOrAdmin]
     serializer_class = ArticleSerializer
 
     def get_queryset(self):
-        # Same rule as the list view: drafts are visible to the Super Admin only.
-        # (Without this, any signed-in user could read a draft by guessing its ID.)
-        user = self.request.user
-        if user.is_authenticated and user.is_super_admin:
-            return Article.objects.all()
-        return Article.objects.filter(published=True)
+        return _readable_articles(self.request.user)
 
 
 # --- Events -----------------------------------------------------------------

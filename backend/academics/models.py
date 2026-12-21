@@ -14,6 +14,12 @@ class AcademicSession(models.Model):
     working_days = models.PositiveSmallIntegerField(null=True, blank=True)
     #: Minimum attendance % a student/teacher should keep. Anyone below it is flagged "needs attention".
     attendance_min_percent = models.PositiveSmallIntegerField(default=75)
+    #: Students can open the Ranking page for this session. The Super Admin switches it off while marks are still being
+    #: entered or before results are declared; teachers and the Super Admin always see it.
+    ranking_visible = models.BooleanField(default=True)
+    #: How many top students every student of a class can see on the leaderboard (name + percentage). 0 = nobody: students
+    #: then see only their own rank. Teachers and the Super Admin always see the whole class.
+    ranking_top = models.PositiveSmallIntegerField(default=10)
 
     class Meta:
         db_table = "academic_sessions"

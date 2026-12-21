@@ -43,7 +43,7 @@ export function NoticesPage() {
                     <h3>{n.title}</h3>
                     <p>{n.body}</p>
                     <div className="row-meta">
-                      <span>{fmtLong(n.created_at)}</span>
+                      <span>{fmtLong(n.created_at)}{n.created_by_role === "TEACHER" && n.created_by_name ? ` · ${n.created_by_name}` : ""}</span>
                       {n.target_class && <span className="pill">For {n.target_class}</span>}
                     </div>
                   </div>
@@ -103,7 +103,7 @@ export function NoticeDetailPage() {
           <SkArticle />
         ) : (
           <article>
-            <div className="eyebrow">Notice · {fmtLong(notice.created_at)}</div>
+            <div className="eyebrow">Notice · {fmtLong(notice.created_at)}{notice.created_by_role === "TEACHER" && notice.created_by_name ? ` · Posted by ${notice.created_by_name}` : ""}</div>
             <h1 className="pg-title" style={{ fontSize: "clamp(30px,4.6vw,48px)", marginTop: 12 }}>{notice.title}</h1>
             {notice.target_class && <span className="pill" style={{ marginTop: 10 }}>For {notice.target_class}</span>}
             <div className="detail-body">{notice.body}</div>

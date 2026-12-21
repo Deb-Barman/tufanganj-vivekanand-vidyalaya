@@ -242,6 +242,7 @@ export function StudentOverview({ name }: { name: string }) {
               <Link className="chip" to={dashPath("timetable")}><Icon name="clock" size={16} /> Timetable</Link>
               <Link className="chip" to={dashPath("homework")}><Icon name="clipboard" size={16} /> Homework {pending.length > 0 && <span className="dot" />}</Link>
               <Link className="chip" to={dashPath("results")}><Icon name="award" size={16} /> My results</Link>
+              <Link className="chip" to={dashPath("ranking")}><Icon name="trophy" size={16} /> My rank</Link>
             </div>
           </div>
           {ready && att && att.length > 0 && <Ring percent={attPct} label={attLabel} sub={sessionDays ? "of the session" : "attendance"} tone={heldPct >= 75 ? "good" : heldPct >= 60 ? "warn" : "bad"} />}

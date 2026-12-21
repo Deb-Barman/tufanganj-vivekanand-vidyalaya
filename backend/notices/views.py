@@ -1,7 +1,7 @@
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
 
-from accounts.permissions import IsSuperAdminOrReadOnly
+from accounts.permissions import IsStaffWriteOwnOrAdmin
 
 from .models import Notice
 from .serializers import NoticeSerializer, PublicNoticeSerializer
@@ -22,7 +22,9 @@ class PublicNoticeDetailView(generics.RetrieveAPIView):
 
 
 class NoticeListCreateView(generics.ListCreateAPIView):
-    permission_classes = [IsSuperAdminOrReadOnly]
+    """Everyone signed in reads; the Super Admin and Teachers publish (a Teacher changes only their own notices)."""
+
+    permission_classes = [IsStaffWriteOwnOrAdmin]
     serializer_class = NoticeSerializer
     queryset = Notice.objects.all()
 
@@ -31,6 +33,6 @@ class NoticeListCreateView(generics.ListCreateAPIView):
 
 
 class NoticeDetailView(generics.RetrieveUpdateDestroyAPIView):
-    permission_classes = [IsSuperAdminOrReadOnly]
+    permission_classes = [IsStaffWriteOwnOrAdmin]
     serializer_class = NoticeSerializer
     queryset = Notice.objects.all()

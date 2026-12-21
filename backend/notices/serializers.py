@@ -22,10 +22,12 @@ def sanitize(value: str) -> str:
 
 class NoticeSerializer(serializers.ModelSerializer):
     created_by_name = serializers.CharField(source="created_by.full_name", read_only=True, default="")
+    #: "SUPER_ADMIN" (the school office) or "TEACHER" — lets the page say who the notice is from.
+    created_by_role = serializers.CharField(source="created_by.role", read_only=True, default="")
 
     class Meta:
         model = Notice
-        fields = ["id", "title", "body", "target_class", "created_by", "created_by_name", "created_at", "updated_at"]
+        fields = ["id", "title", "body", "target_class", "created_by", "created_by_name", "created_by_role", "created_at", "updated_at"]
         read_only_fields = ["id", "created_by", "created_at", "updated_at"]
 
     def validate_title(self, value):
@@ -48,5 +50,5 @@ class PublicNoticeSerializer(NoticeSerializer):
     """What the open website may see: no internal user IDs."""
 
     class Meta(NoticeSerializer.Meta):
-        fields = ["id", "title", "body", "target_class", "created_by_name", "created_at", "updated_at"]
+        fields = ["id", "title", "body", "target_class", "created_by_name", "created_by_role", "created_at", "updated_at"]
         read_only_fields = fields

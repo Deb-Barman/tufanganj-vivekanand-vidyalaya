@@ -30,6 +30,7 @@ urlpatterns = [
     path("attendance/", views.AttendanceListCreateView.as_view(), name="attendance"),
     path("attendance/<uuid:pk>/", views.AttendanceDetailView.as_view(), name="attendance_detail"),
 
+    path("ranking/", views.RankingView.as_view(), name="ranking"),
     path("results/bulk/", views.BulkResultView.as_view(), name="results_bulk"),
     path("results/", views.ResultListCreateView.as_view(), name="results"),
     path("results/<uuid:pk>/", views.ResultDetailView.as_view(), name="result_detail"),
