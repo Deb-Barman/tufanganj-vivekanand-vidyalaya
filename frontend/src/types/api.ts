@@ -36,6 +36,8 @@ export interface Notice {
   target_class: string;
   created_by?: string | null; // not sent by the public API
   created_by_name: string;
+  /** "SUPER_ADMIN" (the school office) or "TEACHER". */
+  created_by_role?: string;
   created_at: string;
   updated_at: string;
 }
@@ -53,6 +55,9 @@ export interface Article {
   cover_adjust?: string;
   published: boolean;
   created_by: string | null;
+  /** Byline: who wrote it. */
+  created_by_name?: string;
+  created_by_role?: string;
   created_at: string;
   updated_at: string;
 }
@@ -109,6 +114,10 @@ export interface AcademicSession {
   working_days?: number | null;
   /** Minimum attendance % a person should keep; below it they are flagged. */
   attendance_min_percent?: number;
+  /** Students can open the Ranking page for this session (the Super Admin can hide it while marks are being entered). */
+  ranking_visible?: boolean;
+  /** How many top students every student may see on the leaderboard; 0 = students see only their own rank. */
+  ranking_top?: number;
 }
 
 export interface SchoolClass {
@@ -647,3 +656,109 @@ export interface AttendanceReport {
   };
   rows: AttendanceReportRow[];
 }
+
+
+/* ───────────── private contact details (owner, Teachers and the Super Admin only) ───────────── */
+
+export type PhoneLabel = "Mobile" | "Home" | "Work" | "WhatsApp" | "Other";
+export type EmailLabel = "Personal" | "School" | "Parent" | "Other";
+export type Relation = "Father" | "Mother" | "Guardian" | "Brother" | "Sister" | "Grandparent" | "Uncle" | "Aunt" | "Spouse" | "Friend" | "Other";
+export interface ContactPhone { label: PhoneLabel; number: string; primary: boolean; whatsapp: boolean }
+export interface ContactEmail { label: EmailLabel; email: string; primary: boolean }
+export interface ContactPerson { name: string; relation: Relation; phone: string; emergency: boolean }
+
+export interface ContactDetails {
+  user_id: string;
+  username: string;
+  full_name: string;
+  role: Role;
+  is_active_account: boolean;
+  phones: ContactPhone[];
+  emails: ContactEmail[];
+  people: ContactPerson[];
+  date_of_birth: string | null;
+  blood_group: string;
+  address_line: string;
+  town: string;
+  district: string;
+  state: string;
+  pincode: string;
+  preferred_contact: "" | "call" | "whatsapp" | "email";
+  best_time: string;
+  updated_at: string | null;
+  updated_by_name: string | null;
+  /** The last change was made by the school office, not by the person. */
+  updated_by_office: boolean;
+  /** What the school office has on file (read-only). */
+  school_record: { class_label: string | null; roll_number: string; guardian_name: string; guardian_contact: string; department: string; is_alumni: boolean };
+}
+
+export type ContactDraft = Pick<ContactDetails, "phones" | "emails" | "people" | "date_of_birth" | "blood_group" | "address_line" | "town" | "district" | "state" | "pincode" | "preferred_contact" | "best_time">;
+
+export interface ContactDirectory extends Paginated<ContactDetails> {
+  summary: { no_phone: number; no_email: number };
+}
+
+/* ───────────── ranking ───────────── */
+
+export interface RankTermOption { term: string; label: string; ranked: number; examinees: number }
+export interface RankMe {
+  status: "ranked" | "not_ranked" | "no_results";
+  rank: number | null;
+  of: number;
+  tied?: boolean;
+  percent?: number;
+  got?: number;
+  full?: number;
+  subjects?: number;
+  /** Not ranked yet: the subjects (one exam) or exams (all exams) whose marks are still missing. */
+  missing?: string[];
+}
+export interface RankHistoryRow { term: string; label: string; rank: number | null; of: number; percent: number }
+export interface RankStats { average: number; highest: number; lowest: number }
+export interface RankTopRow { rank: number; name: string; percent: number; is_me: boolean }
+export interface RankClassRef { id: string; label: string; session: string }
+
+export interface StudentRanking {
+  view: "student";
+  school_class: RankClassRef | null;
+  visible: boolean;
+  term?: string;
+  terms?: RankTermOption[];
+  me?: RankMe;
+  history?: RankHistoryRow[];
+  stats?: RankStats | null;
+  ranked?: number;
+  examinees?: number;
+  provisional?: boolean;
+  top?: RankTopRow[];
+  top_limit?: number;
+}
+
+export interface StaffRankRow {
+  student: string;
+  name: string;
+  username: string;
+  roll: string;
+  rank: number | null;
+  percent: number | null;
+  got: number | null;
+  full: number | null;
+  subjects: number;
+  status: "ranked" | "not_ranked" | "no_results";
+  missing: string[];
+}
+export interface StaffRanking {
+  view: "staff";
+  school_class: RankClassRef | null;
+  session?: { id: string; label: string; ranking_visible: boolean; ranking_top: number };
+  term?: string;
+  terms?: RankTermOption[];
+  rows?: StaffRankRow[];
+  stats?: RankStats | null;
+  ranked?: number;
+  examinees?: number;
+  class_size?: number;
+  provisional?: boolean;
+}
+export type RankingResponse = StudentRanking | StaffRanking;
