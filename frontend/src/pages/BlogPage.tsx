@@ -30,7 +30,7 @@ export function BlogPage() {
                 <div className="post-body">
                   <h3>{a.title}</h3>
                   {a.excerpt && <p>{a.excerpt}</p>}
-                  <div className="row-meta"><span>{fmtLong(a.created_at)}</span><span style={{ color: "var(--accent)", fontWeight: 700 }}>Read →</span></div>
+                  <div className="row-meta"><span>{fmtLong(a.created_at)}{a.created_by_role === "TEACHER" && a.created_by_name ? ` · ${a.created_by_name}` : ""}</span><span style={{ color: "var(--accent)", fontWeight: 700 }}>Read →</span></div>
                 </div>
               </Link>
             ))}
@@ -88,7 +88,7 @@ export function BlogPostPage() {
           <SkArticle />
         ) : (
           <article>
-            <div className="eyebrow">Blog · {fmtLong(post.created_at)}</div>
+            <div className="eyebrow">Blog · {fmtLong(post.created_at)}{post.created_by_role === "TEACHER" && post.created_by_name ? ` · By ${post.created_by_name}` : ""}</div>
             <h1 className="pg-title" style={{ fontSize: "clamp(32px,5vw,54px)", marginTop: 12 }}>{post.title}</h1>
             {post.cover_image && (
               <button type="button" className="detail-cover-btn" onClick={() => openLightbox({ src: post.cover_image!, alt: post.title, caption: post.title })} aria-label="View the cover picture full screen">
