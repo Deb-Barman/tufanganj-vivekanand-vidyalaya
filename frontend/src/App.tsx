@@ -83,6 +83,8 @@ const AchievementsModule = lazyNamed(L.AchievementsModule, "AchievementsModule")
 const ProfileModule = lazyNamed(L.ProfileModule, "ProfileModule");
 const ImportModule = lazyNamed(L.ImportModule, "ImportModule");
 const AttendanceReportModule = lazyNamed(L.AttendanceReportModule, "AttendanceReportModule");
+const RankingModule = lazyNamed(L.RankingModule, "RankingModule");
+const ContactsModule = lazyNamed(L.ContactsModule, "ContactsModule");
 
 const ADMIN = ["SUPER_ADMIN"] as const;
 const STAFF = ["SUPER_ADMIN", "TEACHER"] as const;
@@ -139,6 +141,7 @@ export default function App() {
           <Route path="teachers" element={<TeachersModule />} />
           <Route path="attendance" element={<AttendanceModule />} />
           <Route path="results" element={<ResultsModule />} />
+          <Route path="ranking" element={<RankingModule />} />
           <Route path="marksheets" element={<MarksheetsModule />} />
           <Route path="timetable" element={<TimetableModule />} />
           <Route path="homework" element={<HomeworkModule />} />
@@ -157,6 +160,7 @@ export default function App() {
           <Route path="app" element={<RoleOnly roles={[...ADMIN]}><AppModule /></RoleOnly>} />
           <Route path="academics" element={<RoleOnly roles={[...ADMIN]}><AcademicSetupModule /></RoleOnly>} />
           <Route path="students" element={<RoleOnly roles={[...STAFF]}><StudentsModule /></RoleOnly>} />
+          <Route path="contacts" element={<RoleOnly roles={[...STAFF]}><ContactsModule /></RoleOnly>} />
           <Route path="*" element={<DashboardNotFound />} />
         </Route>
       </Route>

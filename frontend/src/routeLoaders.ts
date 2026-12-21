@@ -67,4 +67,6 @@ export const L = {
   ProfileModule: track(() => import("./portal/modules/ProfileModule")),
   ImportModule: track(() => import("./portal/modules/ImportModule")),
   AttendanceReportModule: track(() => import("./portal/modules/AttendanceReportModule")),
+  RankingModule: track(() => import("./portal/modules/RankingModule")),
+  ContactsModule: track(() => import("./portal/modules/ContactsModule")),
 } as const;
