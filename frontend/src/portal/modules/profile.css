@@ -67,3 +67,72 @@
 .pv-sub button.on { box-shadow: var(--inset-sm), 0 0 0 2px var(--accent); }
 .pv-foot { display: flex; gap: 8px; align-items: flex-start; margin: 0; }
 @media (max-width: 620px) { .pv-sub { grid-template-columns: 1fr; } }
+
+/* ============================================================
+   V25 — new profile layout: hero card, tabs, overview cards
+   ============================================================ */
+.pf2-hero { position: relative; margin-bottom: 20px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: var(--raise-lg); overflow: hidden; }
+.pf2-cover { position: relative; height: 112px; overflow: hidden; background: linear-gradient(120deg, var(--accent-2), var(--accent) 55%, var(--neon)); }
+.pf2-cover span { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, 0.16); filter: blur(1px); }
+.pf2-cover span:nth-child(1) { width: 190px; height: 190px; right: -40px; top: -90px; }
+.pf2-cover span:nth-child(2) { width: 110px; height: 110px; left: 34%; top: 40px; background: rgba(255, 255, 255, 0.1); }
+.pf2-cover span:nth-child(3) { width: 70px; height: 70px; left: 8%; top: -26px; background: rgba(255, 255, 255, 0.12); }
+.pf2-hero-body { display: flex; align-items: flex-end; gap: 20px; flex-wrap: wrap; padding: 0 clamp(16px, 3vw, 28px) 22px; }
+.pf2-avatar { position: relative; flex: none; margin-top: -56px; padding: 5px; border-radius: 50%; background: var(--surface); box-shadow: var(--raise-md); }
+.pf2-cam { position: absolute; right: 2px; bottom: 4px; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; cursor: pointer; color: #fff; background: linear-gradient(135deg, var(--accent-2), var(--accent)); box-shadow: 0 6px 14px -4px rgba(var(--accent-glow), 0.7); transition: transform 0.2s var(--ease-out); }
+.pf2-cam:hover { transform: scale(1.1); }
+.pf2-cam:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.pf2-id { flex: 1 1 230px; min-width: 0; padding-top: 14px; }
+.pf2-id h2 { margin: 0; font-family: var(--serif); font-size: clamp(22px, 4.6vw, 30px); line-height: 1.15; overflow-wrap: anywhere; }
+.pf2-handle { margin: 2px 0 8px; font-size: 13.5px; font-weight: 600; color: var(--fg-faint); }
+.pf2-badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.pf2-badge { display: inline-flex; align-items: center; padding: 5px 12px; border-radius: 999px; background: var(--panel); box-shadow: var(--inset-sm); font-size: 12.5px; font-weight: 700; color: var(--fg-soft); }
+.pf2-badge.is-role { color: var(--accent); }
+.pf2-id small { display: block; font-size: 12px; line-height: 1.5; color: var(--fg-faint); }
+.pf2-rings { display: flex; gap: 14px; margin-left: auto; padding-top: 14px; }
+.pf2-ring { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.pf2-ring small { font-size: 11.5px; font-weight: 700; color: var(--fg-faint); }
+.pf2-ring-dial { --p: 0; position: relative; display: grid; place-items: center; width: 74px; height: 74px; border-radius: 50%; background: conic-gradient(var(--tone, var(--accent)) calc(var(--p) * 1%), var(--panel) 0); box-shadow: var(--inset-sm); transition: background 0.6s; }
+.pf2-ring-dial::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--surface); box-shadow: var(--raise-sm); }
+.pf2-ring-dial b { position: relative; font-size: 15px; color: var(--fg); font-variant-numeric: tabular-nums; }
+.pf2-photo-edit { margin: 0 clamp(16px, 3vw, 28px) 22px; }
+@media (max-width: 640px) {
+  .pf2-hero-body { flex-direction: column; align-items: center; text-align: center; }
+  .pf2-id { padding-top: 0; flex-basis: auto; }
+  .pf2-badges { justify-content: center; }
+  .pf2-rings { margin: 0; padding-top: 4px; }
+}
+
+/* ---------- tabs ---------- */
+.pf2-tabs { display: flex; gap: 6px; margin: 0 0 20px; padding: 6px; border-radius: var(--radius-lg); background: var(--panel); box-shadow: var(--inset-sm); overflow-x: auto; scrollbar-width: none; }
+.pf2-tabs::-webkit-scrollbar { display: none; }
+.pf2-tabs button { position: relative; flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 18px; border: 0; border-radius: calc(var(--radius-lg) - 4px); background: none; color: var(--fg-soft); font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: color 0.2s, background 0.2s, box-shadow 0.2s; }
+.pf2-tabs button:hover { color: var(--fg); }
+.pf2-tabs button.on { background: var(--surface); box-shadow: var(--raise-sm); color: var(--accent); }
+.pf2-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pf2-dot { position: absolute; top: 8px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 3px var(--panel); }
+.pf2-tabs button.on .pf2-dot { box-shadow: 0 0 0 3px var(--surface); }
+.pf2-panel { display: flex; flex-direction: column; gap: 20px; }
+.pf2-panel[hidden] { display: none; }
+.pf2-panel > .panel, .pf2-panel > p { margin: 0; }
+
+/* ---------- overview cards ---------- */
+.pf2-nudges { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pf2-nudges li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: var(--radius); background: var(--panel); box-shadow: var(--inset-sm); font-size: 14px; color: var(--fg-soft); }
+.pf2-glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 0; }
+.pf2-glance > div { padding: 12px 14px; border-radius: var(--radius); background: var(--panel); box-shadow: var(--inset-sm); min-width: 0; }
+.pf2-glance dt { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--fg-faint); }
+.pf2-glance dt svg { color: var(--accent); }
+.pf2-glance dd { margin: 5px 0 0; font-size: 14.5px; font-weight: 700; color: var(--fg); overflow-wrap: anywhere; }
+.pf2-glance dd em { font-style: normal; font-weight: 500; color: var(--fg-faint); }
+.pf2-glance dd small { font-weight: 600; color: var(--accent); }
+.pf2-who { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.pf2-who li { display: flex; gap: 14px; align-items: flex-start; }
+.pf2-who-ico { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; background: var(--panel); box-shadow: var(--inset-sm); color: var(--tone, var(--accent)); }
+.pf2-who li > span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pf2-who b { font-size: 14px; color: var(--fg); }
+.pf2-who small { font-size: 12.5px; line-height: 1.5; color: var(--fg-faint); }
+.pf2-office { display: flex; gap: 8px; align-items: flex-start; padding: 10px 14px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--inset-sm); }
+.pf2-office svg { flex: none; margin-top: 2px; color: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) { .pf2-ring-dial, .pf2-cam, .pf2-tabs button { transition: none; } }
